@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>متنقل كارتك</title>
-<link rel="icon" href="https://lh3.googleusercontent.com/d/1tmtORDG2yc9d3e_0gQ4_s4CATSNyPtia=s512">
-<link rel="apple-touch-icon" href="https://lh3.googleusercontent.com/d/1tmtORDG2yc9d3e_0gQ4_s4CATSNyPtia=s180">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,15 +13,16 @@
 <style>
   html, body { margin: 0; padding: 0; height: 100%; background: #0b3d2e; overflow: hidden; }
   #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
-  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; font-family: system-ui, sans-serif; }
+  #loading { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; font-family: system-ui, sans-serif; z-index: 10; background: #0b3d2e; }
+  #loading.show { display: flex; }
   #loading img { width: 96px; height: 96px; border-radius: 22px; }
   #loading a { color: #9fd9c0; }
 </style>
 </head>
 <body>
 <iframe id="app" title="متنقل كارتك" allow="geolocation; camera; clipboard-write"></iframe>
-<div id="loading" hidden>
-  <img src="https://lh3.googleusercontent.com/d/1tmtORDG2yc9d3e_0gQ4_s4CATSNyPtia=s512" alt="متنقل كارتك">
+<div id="loading">
+  <img src="icon-512.png" alt="متنقل كارتك">
   <div>جاري فتح متنقل كارتك…</div>
   <a id="direct" href="#">اضغط هنا إذا لم تفتح الصفحة</a>
 </div>
@@ -33,7 +34,7 @@
   document.getElementById('direct').href = target;
   var loaded = false;
   document.getElementById('app').addEventListener('load', function () { loaded = true; });
-  setTimeout(function () { if (!loaded) document.getElementById('loading').hidden = false; }, 4000);
+  setTimeout(function () { if (!loaded) document.getElementById('loading').classList.add('show'); }, 4000);
 </script>
 </body>
 </html>
