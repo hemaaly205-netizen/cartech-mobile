@@ -11,18 +11,22 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="متنقل كارتك">
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; background: #0b3d2e; overflow: hidden; }
-  #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  html, body { margin: 0; padding: 0; height: 100%; height: 100dvh; background: #0b3d2e; overflow: hidden; }
+  #app { position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; border: 0; display: block; }
   #loading { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; font-family: system-ui, sans-serif; z-index: 10; background: #0b3d2e; }
   #loading.show { display: flex; }
   #loading img { width: 96px; height: 96px; border-radius: 22px; }
-  #loading a { color: #9fd9c0; }
+  #loading .spin { width: 34px; height: 34px; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%; animation: sp 0.9s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  #loading a { color: #9fd9c0; display: none; }
+  #loading.slow a { display: block; }
 </style>
 </head>
 <body>
 <iframe id="app" title="متنقل كارتك" allow="geolocation; camera; clipboard-write"></iframe>
-<div id="loading">
+<div id="loading" class="show">
   <img src="icon-512.png" alt="متنقل كارتك">
+  <div class="spin"></div>
   <div>جاري فتح متنقل كارتك…</div>
   <a id="direct" href="#">اضغط هنا إذا لم تفتح الصفحة</a>
 </div>
@@ -30,11 +34,13 @@
   var EXEC = 'https://script.google.com/macros/s/AKfycbzngfPwYh8eYIOfW1lbEG0a-VyOtuS8XD0cKP3LeAC3GN2A_IK_drXpTjLCiqypJHH2Ww/exec';
   var q = location.search || '?page=app&tab=customer';
   var target = EXEC + q;
-  document.getElementById('app').src = target;
+  var fr = document.getElementById('app');
+  var ld = document.getElementById('loading');
+  fr.src = target;
   document.getElementById('direct').href = target;
   var loaded = false;
-  document.getElementById('app').addEventListener('load', function () { loaded = true; document.getElementById('loading').classList.remove('show'); });
-  setTimeout(function () { if (!loaded) document.getElementById('loading').classList.add('show'); }, 12000);
+  fr.addEventListener('load', function () { loaded = true; ld.classList.remove('show'); });
+  setTimeout(function () { if (!loaded) ld.classList.add('slow'); }, 12000);
 </script>
 </body>
 </html>
