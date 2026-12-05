@@ -33,8 +33,8 @@
   document.getElementById('app').src = target;
   document.getElementById('direct').href = target;
   var loaded = false;
-  document.getElementById('app').addEventListener('load', function () { loaded = true; });
-  setTimeout(function () { if (!loaded) document.getElementById('loading').classList.add('show'); }, 4000);
+  document.getElementById('app').addEventListener('load', function () { loaded = true; document.getElementById('loading').classList.remove('show'); });
+  setTimeout(function () { if (!loaded) document.getElementById('loading').classList.add('show'); }, 12000);
 </script>
 </body>
 </html>
