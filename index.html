@@ -39,10 +39,11 @@
   var fr = document.getElementById('app');
   var ld = document.getElementById('loading');
   var dg = document.getElementById('diag');
-  var diag = { found: 'none', save: '-', need: 0 };
+  var diag = { found: 'none', save: '-', need: 0, rx: 0, org: '-', w: '?' };
+  try { localStorage.setItem('ctc_wrap_wtest', '1'); localStorage.removeItem('ctc_wrap_wtest'); diag.w = 'ok'; } catch (e) { diag.w = 'fail'; }
   try { var od = JSON.parse(localStorage.getItem(DKEY) || 'null'); if (od) diag = od; } catch (e) {}
   function diagShow() {
-    dg.textContent = 'D2 found=' + diag.found + ' save=' + diag.save + ' need=' + diag.need;
+    dg.textContent = 'D3 found=' + diag.found + ' save=' + diag.save + ' need=' + diag.need + ' rx=' + diag.rx + ' w=' + diag.w + ' org=' + diag.org;
     try { localStorage.setItem(DKEY, JSON.stringify(diag)); } catch (e) {}
   }
   function nowHM() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
@@ -69,8 +70,11 @@
   // ---- messaging with the app ----
   window.addEventListener('message', function (e) {
     if (!e.data || !e.data.__ctc) return;
+    diag.rx++;
+    try { diag.org = String(e.origin || '-').replace('https://', '').split('.').slice(-3).join('.'); } catch (x) {}
+    diagShow();
     var o = String(e.origin || '');
-    if (o !== 'https://script.google.com' && !o.slice(-27).match(/\.script\.googleusercontent\.com$/)) return;
+    if (o !== 'https://script.google.com' && o.indexOf('.script.googleusercontent.com') < 0) return;
     if (e.data.__ctc === 'save') {
       saveAll(JSON.stringify({ staff: e.data.staff || null, cust: e.data.cust || null, at: Date.now() }));
       diag.save = nowHM(); diagShow();
