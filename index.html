@@ -43,7 +43,7 @@
   try { localStorage.setItem('ctc_wrap_wtest', '1'); localStorage.removeItem('ctc_wrap_wtest'); diag.w = 'ok'; } catch (e) { diag.w = 'fail'; }
   try { var od = JSON.parse(localStorage.getItem(DKEY) || 'null'); if (od) diag = od; } catch (e) {}
   function diagShow() {
-    dg.textContent = 'D3 found=' + diag.found + ' save=' + diag.save + ' need=' + diag.need + ' rx=' + diag.rx + ' w=' + diag.w + ' org=' + diag.org;
+    dg.textContent = 'D4 f=' + diag.found + ' s=' + diag.save + ' n=' + diag.need + ' rx=' + diag.rx + ' w=' + diag.w + ' last=' + (diag.last || '-') + ' org=' + diag.org;
     try { localStorage.setItem(DKEY, JSON.stringify(diag)); } catch (e) {}
   }
   function nowHM() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
@@ -71,6 +71,7 @@
   window.addEventListener('message', function (e) {
     if (!e.data || !e.data.__ctc) return;
     diag.rx++;
+    diag.last = String(e.data.__ctc).slice(0, 8);
     try { diag.org = String(e.origin || '-').replace('https://', '').split('.').slice(-3).join('.'); } catch (x) {}
     diagShow();
     var o = String(e.origin || '');
