@@ -75,7 +75,7 @@
     try { diag.org = String(e.origin || '-').replace('https://', '').split('.').slice(-3).join('.'); } catch (x) {}
     diagShow();
     var o = String(e.origin || '');
-    if (o !== 'https://script.google.com' && o.indexOf('.script.googleusercontent.com') < 0) return;
+    if (o !== 'https://script.google.com' && o.indexOf('script.googleusercontent.com') < 0) return;
     if (e.data.__ctc === 'save') {
       saveAll(JSON.stringify({ staff: e.data.staff || null, cust: e.data.cust || null, at: Date.now() }));
       diag.save = nowHM(); diagShow();
