@@ -35,6 +35,7 @@
 <script>
   var EXEC = 'https://script.google.com/macros/s/AKfycbzngfPwYh8eYIOfW1lbEG0a-VyOtuS8XD0cKP3LeAC3GN2A_IK_drXpTjLCiqypJHH2Ww/exec';
   var q = location.search || '?page=app&tab=customer';
+  var REQ_TAB = (q.match(/[?&]tab=(customer|rep|ops|admin|setpin)/) || [null, 'customer'])[1];
   var SKEY = 'ctc_wrap_sess', DKEY = 'ctc_wrap_diag';
   var fr = document.getElementById('app');
   var ld = document.getElementById('loading');
@@ -65,7 +66,20 @@
   function gIDB(cb) { idbOpen(function (db) { if (!db) return cb(null); try { var g = db.transaction('kv', 'readonly').objectStore('kv').get(SKEY); g.onsuccess = function () { cb(g.result || null); }; g.onerror = function () { cb(null); }; } catch (e) { cb(null); } }); }
   function saveAll(str) { sLS(str); sCK(str); sIDB(str); }
 
-  function parseSess(s) { try { var o = JSON.parse(s || 'null'); return (o && (o.staff || o.cust)) ? o : null; } catch (e) { return null; } }
+  function parseSess(s) {
+    try {
+      var o = JSON.parse(s || 'null');
+      if (!o) return null;
+      if (o.staff && o.staff.tab) { o.tabs = {}; o.tabs[o.staff.tab] = o.staff; delete o.staff; }
+      if (!o.tabs && !o.cust) return null;
+      if (!o.tabs) o.tabs = {};
+      return o;
+    } catch (e) { return null; }
+  }
+  function pickStaff(sess) {
+    if (!sess || !sess.tabs) return null;
+    return sess.tabs[REQ_TAB] || null;
+  }
 
   // ---- messaging with the app ----
   window.addEventListener('message', function (e) {
@@ -77,12 +91,20 @@
     var o = String(e.origin || '');
     if (o !== 'https://script.google.com' && o.indexOf('script.googleusercontent.com') < 0) return;
     if (e.data.__ctc === 'save') {
-      saveAll(JSON.stringify({ staff: e.data.staff || null, cust: e.data.cust || null, at: Date.now() }));
+      readAny(function (cur) {
+        var o = cur || { tabs: {}, cust: null };
+        if (!o.tabs) o.tabs = {};
+        var st = e.data.staff;
+        if (st && st.token && st.tab) o.tabs[st.tab] = st;
+        if (e.data.cust) o.cust = e.data.cust;
+        o.at = Date.now();
+        saveAll(JSON.stringify(o));
+      });
       diag.save = nowHM(); diagShow();
     } else if (e.data.__ctc === 'need') {
       diag.need++; diagShow();
       readAny(function (sess) {
-        try { e.source.postMessage({ __ctc: 'sess', staff: sess ? sess.staff || null : null, cust: sess ? sess.cust || null : null }, o); } catch (x) {}
+        try { e.source.postMessage({ __ctc: 'sess', staff: pickStaff(sess), cust: sess ? sess.cust || null : null }, o); } catch (x) {}
       });
     }
   });
@@ -103,7 +125,7 @@
     diag.found = where; diagShow();
     var target = EXEC + q;
     if (saved) {
-      try { target += '&ws=' + btoa(unescape(encodeURIComponent(JSON.stringify({ staff: saved.staff || null, cust: saved.cust || null })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) {}
+      try { target += '&ws=' + btoa(unescape(encodeURIComponent(JSON.stringify({ staff: pickStaff(saved), cust: saved.cust || null })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) {}
       saveAll(JSON.stringify(saved)); // re-heal every store from the survivor
     }
     fr.src = target;
