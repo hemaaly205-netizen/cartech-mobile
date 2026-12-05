@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="متنقل كارتك">
 <style>
   html, body { margin: 0; padding: 0; height: 100%; height: 100dvh; background: #0b3d2e; overflow: hidden; }
-  #app { position: fixed; inset: 0; width: 1px; min-width: 100%; height: 100%; height: 100dvh; border: 0; display: none; }
+  #app { position: fixed; left: 0; right: 0; top: 22px; bottom: 0; width: 1px; min-width: 100%; height: calc(100dvh - 22px); border: 0; display: none; }
   #loading { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; font-family: system-ui, sans-serif; z-index: 10; background: #0b3d2e; }
   #loading.show { display: flex; }
   #loading img { width: 96px; height: 96px; border-radius: 22px; }
@@ -20,7 +20,7 @@
   @keyframes sp { to { transform: rotate(360deg); } }
   #loading a { color: #9fd9c0; display: none; }
   #loading.slow a { display: block; }
-  #diag { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; direction: ltr; text-align: center; font: 10px/1.4 monospace; color: rgba(255,255,255,.55); background: rgba(0,0,0,.35); padding: 1px 4px; user-select: text; }
+  #diag { position: fixed; left: 0; right: 0; top: 0; z-index: 30; direction: ltr; text-align: center; font: 12px/1.5 monospace; color: #dff5ea; background: rgba(0,0,0,.65); padding: 2px 4px; user-select: text; }
 </style>
 </head>
 <body>
