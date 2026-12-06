@@ -1,12 +1,12 @@
 /* CarTech Staff PWA - app shell cache */
-var CACHE = 'ctc-staff-v3';
+var CACHE = 'ctc-staff-v4';
 var SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './icons/icon-192-s2.png',
-  './icons/icon-512-s2.png',
-  './icons/apple-touch-icon-s2.png'
+  './icons/icon-192-s3.png',
+  './icons/icon-512-s3.png',
+  './icons/apple-touch-icon-s3.png'
 ];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
