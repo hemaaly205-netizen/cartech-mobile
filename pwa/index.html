@@ -67,7 +67,11 @@
   if (!/[?&](page|tab)=/.test(q)) q = (q && q !== '?' ? q + '&' : '?') + 'page=app&tab=customer';
   if (q === '?') q = '?page=app&tab=customer';
   var REQ_TAB = (q.match(/[?&]tab=(customer|rep|ops|admin|setpin|home)/) || [null, 'customer'])[1];
-  if (REQ_TAB !== 'customer') { try { document.getElementById('mfst').href = 'manifest-staff.webmanifest'; } catch (e) {} }
+  if (REQ_TAB !== 'customer') {
+    try { document.getElementById('mfst').href = 'manifest-staff.webmanifest'; } catch (e) {}
+    try { document.title = 'متنقل كارتك للموظفين'; } catch (e) {}
+    try { var amt = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (amt) amt.content = 'متنقل كارتك للموظفين'; } catch (e) {}
+  }
   var SKEY = 'ctc_wrap_sess', DKEY = 'ctc_wrap_diag';
   var fr = document.getElementById('app');
   var ld = document.getElementById('loading');
