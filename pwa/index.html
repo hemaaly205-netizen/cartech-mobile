@@ -40,6 +40,21 @@
   #installTip button { flex: none; border: 0; border-radius: 12px; padding: 10px 16px; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer; }
   #installTip .go { background: #0b3d2e; color: #fff; }
   #installTip .later { background: transparent; color: #7c8c84; font-weight: 600; padding: 10px 6px; }
+  #iosSheet { position: fixed; inset: 0; z-index: 60; display: none; background: rgba(0,0,0,.5); align-items: flex-end; }
+  #iosSheet.show { display: flex; }
+  #iosSheet .sh { width: 100%; background: #fff; color: #0b3d2e; border-radius: 22px 22px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 -10px 30px rgba(0,0,0,.3); max-height: 92vh; overflow: auto; }
+  #iosSheet[dir=rtl] .sh { direction: rtl; text-align: right; } #iosSheet[dir=ltr] .sh { direction: ltr; text-align: left; }
+  #iosSheet .hd { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+  #iosSheet .hd img { width: 48px; height: 48px; border-radius: 12px; flex: none; }
+  #iosSheet .hd b { font-size: 18px; display: block; } #iosSheet .hd span { font-size: 13px; color: #4b5d55; line-height: 1.6; display: block; margin-top: 2px; }
+  #iosSheet ol { list-style: none; margin: 14px 0 6px; padding: 0; counter-reset: s; }
+  #iosSheet li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; line-height: 1.7; padding: 7px 0; }
+  #iosSheet li::before { content: counter(s); flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0b3d2e; color: #fff; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; margin-top: 2px; }
+  #iosSheet .warn { background: #fff4d6; color: #7a5a00; border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 1.6; margin: 8px 0; display: none; }
+  #iosSheet .acts { display: flex; gap: 10px; margin-top: 12px; align-items: center; }
+  #iosSheet .acts button { border: 0; border-radius: 12px; padding: 12px 16px; font: 700 14px system-ui; cursor: pointer; }
+  #iosSheet .ok { background: #0b3d2e; color: #fff; flex: 1; } #iosSheet .lang { background: #eef3f0; color: #0b3d2e; }
+  #iosSheet .shareIco { display: inline-block; vertical-align: -3px; width: 16px; height: 16px; }
 </style>
 </head>
 <body>
@@ -59,6 +74,12 @@
   <button class="go" id="tipGo">تثبيت</button>
   <button class="later" id="tipLater">لاحقاً</button>
 </div>
+<div id="iosSheet" role="dialog" aria-modal="true" aria-labelledby="iosT" dir="rtl"><div class="sh">
+  <div class="hd"><img src="icons/icon-192-v3.png" alt=""><div><b id="iosT"></b><span id="iosS"></span></div></div>
+  <div class="warn" id="iosW"></div>
+  <ol id="iosL"></ol>
+  <div class="acts"><button class="ok" id="iosOk"></button><button class="lang" id="iosLang"></button></div>
+</div></div>
 <div id="diag">D2 …</div>
 <script>
   var EXEC = 'https://script.google.com/macros/s/AKfycbzngfPwYh8eYIOfW1lbEG0a-VyOtuS8XD0cKP3LeAC3GN2A_IK_drXpTjLCiqypJHH2Ww/exec';
@@ -224,6 +245,28 @@
     var demo = (location.search.match(/[?&]demo=(android|ios)/) || [null, null])[1];
     var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
     var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+
+    var SH = {
+      ar: { t: 'يمكنك تثبيت التطبيق', s: 'ثبّته على شاشتك الرئيسية ليصلك إشعار بكل خطوة في طلبك.', w: 'افتح هذا الرابط في Safari أولاً، فالتثبيت لا يعمل من داخل التطبيقات الأخرى.',
+        l: ['اضغط زر المشاركة ' + '<svg class="shareIco" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M6 10l6-6 6 6"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>' + ' أسفل شاشة Safari', 'اختر «إضافة إلى الشاشة الرئيسية» ثم «إضافة»', 'افتح التطبيق من أيقونته على الشاشة الرئيسية', 'من صفحة طلبك اضغط «فعّل إشعارات هذا الطلب» ووافق على الإشعارات'], ok: 'فهمت، لاحقاً', lang: 'English' },
+      en: { t: 'You can install the app', s: 'Add it to your Home Screen to get a notification at every step of your order.', w: 'Open this link in Safari first. Installing does not work from inside other apps.',
+        l: ['Tap the Share button ' + '<svg class="shareIco" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M6 10l6-6 6 6"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>' + ' at the bottom of Safari', 'Choose "Add to Home Screen", then "Add"', 'Open the app from its Home Screen icon', 'On your order page tap "Enable notifications for this order" and allow notifications'], ok: 'Got it, later', lang: 'العربية' }
+    };
+    var sheet = document.getElementById('iosSheet'), shLang = (navigator.language || 'ar').toLowerCase().indexOf('ar') === 0 ? 'ar' : 'en';
+    var inApp = /FBAN|FBAV|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|; wv\)/i.test(navigator.userAgent) || (isIOS && !/Safari\//.test(navigator.userAgent));
+    function paintSheet() {
+      var d = SH[shLang];
+      sheet.setAttribute('dir', shLang === 'ar' ? 'rtl' : 'ltr');
+      document.getElementById('iosT').textContent = d.t; document.getElementById('iosS').textContent = d.s;
+      document.getElementById('iosL').innerHTML = d.l.map(function (x) { return '<li><span>' + x + '</span></li>'; }).join('');
+      var w = document.getElementById('iosW'); w.textContent = d.w; w.style.display = inApp ? 'block' : 'none';
+      document.getElementById('iosOk').textContent = d.ok; document.getElementById('iosLang').textContent = d.lang;
+    }
+    function showSheet() { paintSheet(); sheet.classList.add('show'); }
+    function hideSheet() { sheet.classList.remove('show'); try { localStorage.setItem(DKEY2, String(Date.now())); } catch (e) {} }
+    document.getElementById('iosOk').addEventListener('click', hideSheet);
+    document.getElementById('iosLang').addEventListener('click', function () { shLang = shLang === 'ar' ? 'en' : 'ar'; paintSheet(); });
+    sheet.addEventListener('click', function (e) { if (e.target === sheet) hideSheet(); });
     function dismissedRecently() {
       try { var t = Number(localStorage.getItem(DKEY2) || 0); return Date.now() - t < 7 * 864e5; } catch (e) { return false; }
     }
@@ -242,7 +285,7 @@
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
       deferred = e;
-      if (demo !== 'ios' && !isStandalone && !dismissedRecently()) showAndroid();
+      if (demo !== 'ios' && !isStandalone && !dismissedRecently() && /Android/.test(navigator.userAgent)) showAndroid();
     });
     go.addEventListener('click', function () {
       if (!deferred) return;
@@ -254,13 +297,13 @@
       try { localStorage.setItem(DKEY2, String(Date.now())); } catch (e) {}
     });
     if (isStandalone) {
-      tip.classList.remove('show');
+      tip.classList.remove('show'); sheet.classList.remove('show');
     } else if (demo === 'android') {
       showAndroid();
     } else if (demo === 'ios' || (isIOS && !dismissedRecently())) {
-      showIOS();
+      showSheet();
     }
-    window.addEventListener('appinstalled', function () { tip.classList.remove('show'); });
+    window.addEventListener('appinstalled', function () { tip.classList.remove('show'); sheet.classList.remove('show'); });
   })();
 
   // ---- service worker ----
