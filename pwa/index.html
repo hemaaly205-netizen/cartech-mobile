@@ -221,17 +221,6 @@
   });
 
   // ---- boot: read session from any store BEFORE showing the app ----
-  function readAny(cb) {
-    var s = gLS(); if (parseSess(s)) return cb(parseSess(s), 'LS');
-    s = gCK(); if (parseSess(s)) return cb(parseSess(s), 'CK');
-    var done = false;
-    var to = setTimeout(function () { if (!done) { done = true; cb(null, 'none'); } }, 1200);
-    gIDB(function (s2) {
-      if (done) return; done = true; clearTimeout(to);
-      var p = parseSess(s2);
-      cb(p, p ? 'IDB' : 'none');
-    });
-  }
   if (!REDIR) readAny(function (saved, where) {
     diag.found = where; diagShow();
     var target = EXEC + q;
