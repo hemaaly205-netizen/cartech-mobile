@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>متنقل كارتك</title>
 <link rel="icon" href="icons/icon-192.png">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" id="mfst" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b3d2e">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="apple-touch-startup-image" href="icons/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)">
@@ -67,6 +67,7 @@
   if (!/[?&](page|tab)=/.test(q)) q = (q && q !== '?' ? q + '&' : '?') + 'page=app&tab=customer';
   if (q === '?') q = '?page=app&tab=customer';
   var REQ_TAB = (q.match(/[?&]tab=(customer|rep|ops|admin|setpin|home)/) || [null, 'customer'])[1];
+  if (REQ_TAB !== 'customer') { try { document.getElementById('mfst').href = 'manifest-staff.webmanifest'; } catch (e) {} }
   var SKEY = 'ctc_wrap_sess', DKEY = 'ctc_wrap_diag';
   var fr = document.getElementById('app');
   var ld = document.getElementById('loading');
