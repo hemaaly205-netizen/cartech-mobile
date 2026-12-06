@@ -88,12 +88,9 @@
   if (!/[?&](page|tab)=/.test(q)) q = (q && q !== '?' ? q + '&' : '?') + 'page=app&tab=customer';
   if (q === '?') q = '?page=app&tab=customer';
   var REQ_TAB = (q.match(/[?&]tab=(customer|rep|ops|admin|setpin|home)/) || [null, 'customer'])[1];
-  if (REQ_TAB !== 'customer') {
-    try { document.getElementById('mfst').href = 'manifest-staff.webmanifest'; } catch (e) {}
-    try { document.title = 'متنقل كارتك للموظفين'; } catch (e) {}
-    try { var amt = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (amt) amt.content = 'متنقل كارتك للموظفين'; } catch (e) {}
-  }
-  var SKEY = 'ctc_wrap_sess', DKEY = 'ctc_wrap_diag';
+  var REDIR = REQ_TAB !== 'customer';
+  if (REDIR) { try { location.replace('../staff/' + (location.search || '')); } catch (e) {} }
+  var DKEY = 'ctc_wrap_diag_c';
   var fr = document.getElementById('app');
   var ld = document.getElementById('loading');
   var dg = document.getElementById('diag');
@@ -106,41 +103,60 @@
   }
   function nowHM() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 
-  // ---- redundant stores: localStorage + first-party cookie + IndexedDB ----
-  function sLS(v) { try { if (v == null) localStorage.removeItem(SKEY); else localStorage.setItem(SKEY, v); } catch (e) {} }
-  function gLS() { try { return localStorage.getItem(SKEY); } catch (e) { return null; } }
-  function sCK(v) { try { document.cookie = SKEY + '=' + encodeURIComponent(v) + ';max-age=31536000;path=/;SameSite=Lax'; } catch (e) {} }
-  function gCK() { try { var m = document.cookie.match(new RegExp('(?:^|; )' + SKEY + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; } catch (e) { return null; } }
-  function idbOpen(cb) {
+
+  // ---- storage: own keys only (separate from the other app), legacy shared store migrated once ----
+  var SKEY = 'ctc_c_sess', IDBN = 'ctc_wrap_c', CPATH = '/cartech-mobile/pwa/', LKEY = 'ctc_wrap_sess', LDB = 'ctc_wrap', PART = 'cust';
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function ckGet(k) { try { var m = document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; } catch (e) { return null; } }
+  function ckSet(k, v, path) { try { document.cookie = k + '=' + (v == null ? '' : encodeURIComponent(v)) + ';max-age=' + (v == null ? 0 : 31536000) + ';path=' + path + ';SameSite=Lax'; } catch (e) {} }
+  function idbOpen(name, cb) {
     try {
-      var r = indexedDB.open('ctc_wrap', 1);
+      var r = indexedDB.open(name, 1);
       r.onupgradeneeded = function () { r.result.createObjectStore('kv'); };
       r.onsuccess = function () { cb(r.result); };
       r.onerror = function () { cb(null); };
     } catch (e) { cb(null); }
   }
-  function sIDB(v) { idbOpen(function (db) { if (!db) return; try { db.transaction('kv', 'readwrite').objectStore('kv').put(v, SKEY); } catch (e) {} }); }
-  function gIDB(cb) { idbOpen(function (db) { if (!db) return cb(null); try { var g = db.transaction('kv', 'readonly').objectStore('kv').get(SKEY); g.onsuccess = function () { cb(g.result || null); }; g.onerror = function () { cb(null); }; } catch (e) { cb(null); } }); }
-  function saveAll(str) { sLS(str); sCK(str); sIDB(str); }
-
+  function idbPut(name, k, v) { idbOpen(name, function (db) { if (!db) return; try { var os = db.transaction('kv', 'readwrite').objectStore('kv'); if (v == null) os.delete(k); else os.put(v, k); } catch (e) {} }); }
+  function idbGet(name, k, cb) { idbOpen(name, function (db) { if (!db) return cb(null); try { var g = db.transaction('kv', 'readonly').objectStore('kv').get(k); g.onsuccess = function () { cb(g.result || null); }; g.onerror = function () { cb(null); }; } catch (e) { cb(null); } }); }
+  function saveAll(str) { lsSet(SKEY, str); ckSet(SKEY, str, CPATH); idbPut(IDBN, SKEY, str); }
   function parseSess(s) {
     try {
-      var o = JSON.parse(s || 'null');
-      if (!o) return null;
-      if (o.staff && o.staff.tab) { o.tabs = {}; o.tabs[o.staff.tab] = o.staff; delete o.staff; }
-      if (!o.tabs && !o.cust) return null;
-      if (!o.tabs) o.tabs = {};
-      return o;
+      var o = JSON.parse(s || 'null'); if (!o) return null;
+      if (PART === 'tabs') {
+        if (o.staff && o.staff.tab) { o.tabs = {}; o.tabs[o.staff.tab] = o.staff; delete o.staff; }
+        if (!o.tabs || !Object.keys(o.tabs).length) return null;
+        return { tabs: o.tabs, at: o.at || 0 };
+      }
+      if (!o.cust) return null;
+      return { cust: o.cust, at: o.at || 0 };
     } catch (e) { return null; }
   }
-  function pickStaff(sess) {
-    if (!sess || !sess.tabs) return null;
-    if (REQ_TAB === 'home') {
-      var best = null;
-      ['admin', 'ops', 'rep'].forEach(function (k) { var x = sess.tabs[k]; if (x && x.token && (!best || Number(x.at || 0) > Number(best.at || 0))) best = x; });
-      return best;
-    }
-    return sess.tabs[REQ_TAB] || null;
+  function readFrom(getLS, getCK, getIDB, cb) {
+    var s = getLS(); if (parseSess(s)) return cb(parseSess(s), 'LS');
+    s = getCK(); if (parseSess(s)) return cb(parseSess(s), 'CK');
+    var done = false;
+    var to = setTimeout(function () { if (!done) { done = true; cb(null, 'none'); } }, 1200);
+    getIDB(function (s2) { if (done) return; done = true; clearTimeout(to); var p = parseSess(s2); cb(p, p ? 'IDB' : 'none'); });
+  }
+  function readAny(cb) {
+    readFrom(function () { return lsGet(SKEY); }, function () { return ckGet(SKEY); }, function (c) { idbGet(IDBN, SKEY, c); }, function (o, where) {
+      if (o) return cb(o, where);
+      // one-time migration from the old shared store (takes only this app's part, removes it from the old store)
+      readFrom(function () { return lsGet(LKEY); }, function () { return ckGet(LKEY); }, function (c) { idbGet(LDB, LKEY, c); }, function (leg, lw) {
+        if (!leg) return cb(null, 'none');
+        saveAll(JSON.stringify(leg));
+        try {
+          var raw = lsGet(LKEY) || ckGet(LKEY); var full = null; try { full = JSON.parse(raw || 'null'); } catch (e) {}
+          if (full) { delete full[PART === 'tabs' ? 'tabs' : 'cust']; if (full.staff) delete full.staff; }
+          var left = full && ((full.tabs && Object.keys(full.tabs).length) || full.cust);
+          if (left) { var str = JSON.stringify(full); lsSet(LKEY, str); ckSet(LKEY, str, '/'); idbPut(LDB, LKEY, str); }
+          else { lsSet(LKEY, null); ckSet(LKEY, null, '/'); idbPut(LDB, LKEY, null); }
+        } catch (e) {}
+        cb(leg, 'MIG-' + lw);
+      });
+    });
   }
 
 
@@ -184,11 +200,8 @@
     if (o !== 'https://script.google.com' && o.indexOf('script.googleusercontent.com') < 0) return;
     if (e.data.__ctc === 'save') {
       (function (run) { if (window.__mem) run(JSON.parse(JSON.stringify(window.__mem))); else readAny(run); })(function (cur) {
-        var o = cur || { tabs: {}, cust: null };
-        if (!o.tabs) o.tabs = {};
-        var st = e.data.staff;
-        if (e.data.clear === 'staff') o.tabs = {}; else if (st && st.token && st.tab) o.tabs[st.tab] = st;
-        if (e.data.clear === 'cust') o.cust = null; else if (e.data.cust) o.cust = e.data.cust;
+        var o = { cust: cur ? cur.cust : null };
+        if (e.data.clear === 'cust') o.cust = null; else if (e.data.cust && e.data.cust.session) o.cust = e.data.cust;
         o.at = Date.now();
         window.__mem = JSON.parse(JSON.stringify(o));
         saveAll(JSON.stringify(o));
@@ -202,7 +215,7 @@
     } else if (e.data.__ctc === 'need') {
       diag.need++; diagShow();
       (function (run) { if (window.__mem) run(window.__mem); else readAny(run); })(function (sess) {
-        try { e.source.postMessage({ __ctc: 'sess', staff: pickStaff(sess), cust: sess ? sess.cust || null : null }, o); } catch (x) {}
+        try { e.source.postMessage({ __ctc: 'sess', staff: null, cust: sess ? sess.cust || null : null }, o); } catch (x) {}
       });
     }
   });
@@ -219,12 +232,12 @@
       cb(p, p ? 'IDB' : 'none');
     });
   }
-  readAny(function (saved, where) {
+  if (!REDIR) readAny(function (saved, where) {
     diag.found = where; diagShow();
-    var target = EXEC + (REQ_TAB === 'home' ? '?page=app' : q);
-    if (saved) {
-      try { target += '&ws=' + btoa(unescape(encodeURIComponent(JSON.stringify({ staff: pickStaff(saved), cust: saved.cust || null })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) {}
-      saveAll(JSON.stringify(saved)); // re-heal every store from the survivor
+    var target = EXEC + q;
+    if (saved && saved.cust) {
+      try { target += '&ws=' + btoa(unescape(encodeURIComponent(JSON.stringify({ cust: saved.cust })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) {}
+      saveAll(JSON.stringify(saved));
     }
     fr.src = target;
     document.getElementById('direct').href = target;
@@ -308,7 +321,7 @@
 
   // ---- service worker ----
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
+    if (!REDIR) window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () {});
     });
   }
