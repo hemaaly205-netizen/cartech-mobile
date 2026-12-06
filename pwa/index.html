@@ -68,7 +68,7 @@
 <div id="installTip" role="dialog" aria-live="polite">
   <img src="icons/icon-192-v3.png" alt="">
   <div class="tx">
-    <div class="t1" id="tipTitle">ثبّت تطبيق كارتك</div>
+    <div class="t1" id="tipTitle">ثبّت تطبيق متنقل كارتك</div>
     <div class="t2" id="tipText">وصول أسرع بضغطة واحدة من شاشتك الرئيسية</div>
   </div>
   <button class="go" id="tipGo">تثبيت</button>
@@ -273,13 +273,13 @@
       try { var t = Number(localStorage.getItem(DKEY2) || 0); return Date.now() - t < 7 * 864e5; } catch (e) { return false; }
     }
     function showAndroid() {
-      document.getElementById('tipTitle').textContent = 'ثبّت تطبيق كارتك';
+      document.getElementById('tipTitle').textContent = 'ثبّت تطبيق متنقل كارتك';
       t2.textContent = 'وصول أسرع بضغطة واحدة من شاشتك الرئيسية';
       go.style.display = '';
       tip.classList.add('show');
     }
     function showIOS() {
-      document.getElementById('tipTitle').textContent = 'ثبّت تطبيق كارتك على جهازك';
+      document.getElementById('tipTitle').textContent = 'ثبّت متنقل كارتك على جهازك';
       t2.innerHTML = 'اضغط زر المشاركة <svg class="shareIco" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M6 10l6-6 6 6"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg> ثم اختر «إضافة إلى الشاشة الرئيسية»';
       go.style.display = 'none';
       tip.classList.add('show');
