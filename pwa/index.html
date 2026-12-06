@@ -173,6 +173,9 @@
         saveAll(JSON.stringify(o));
       });
       diag.save = nowHM(); diagShow();
+    } else if (e.data.__ctc === 'dial') {
+      var tl = String(e.data.tel || '');
+      if (/^tel:\+966[0-9]{9}$/.test(tl)) { try { e.source.postMessage({ __ctc: 'dial_ack' }, o); } catch (x) {} location.href = tl; }
     } else if (e.data.__ctc === 'push_req') {
       ctcPush(String(e.data.key || ''), function (res) { res.__ctc = 'push_res'; res.id = e.data.id; try { e.source.postMessage(res, o); } catch (x) {} });
     } else if (e.data.__ctc === 'need') {
