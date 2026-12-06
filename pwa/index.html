@@ -122,6 +122,36 @@
     return sess.tabs[REQ_TAB] || null;
   }
 
+
+  // ---- customer push subscription (requested by the app inside the frame) ----
+  function u8(k) { var pad = '===='.slice(0, (4 - k.length % 4) % 4); var b = atob((k + pad).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function b64u(a) { var s = ''; for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function pushAsk(go, cb) {
+    var ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px';
+    var bx = document.createElement('div'); bx.style.cssText = 'background:#fff;border-radius:16px;padding:22px;max-width:320px;text-align:center;font:600 15px/1.7 system-ui;direction:rtl';
+    bx.innerHTML = '<div style="margin-bottom:14px">اضغط للسماح بإشعارات الطلب</div>';
+    var bt = document.createElement('button'); bt.textContent = 'السماح بالإشعارات'; bt.style.cssText = 'background:#075e54;color:#fff;border:0;border-radius:12px;padding:12px 20px;font:700 15px system-ui';
+    bt.onclick = function () { ov.remove(); Notification.requestPermission().then(function (p) { if (p === 'granted') go(); else cb({ ok: false, reason: p === 'denied' ? 'denied' : 'error' }); }).catch(function () { cb({ ok: false, reason: 'error' }); }); };
+    bx.appendChild(bt); ov.appendChild(bx); document.body.appendChild(ov);
+  }
+  function ctcPush(key, cb) {
+    try {
+      if (!key || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return cb({ ok: false, reason: 'unsupported' });
+      var go = function () {
+        navigator.serviceWorker.ready.then(function (reg) {
+          return reg.pushManager.getSubscription().then(function (sub) {
+            if (sub && sub.options && sub.options.applicationServerKey && b64u(new Uint8Array(sub.options.applicationServerKey)) !== key) return sub.unsubscribe().then(function () { return null; });
+            return sub;
+          }).then(function (sub) { return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(key) }); });
+        }).then(function (sub) { cb({ ok: true, endpoint: sub.endpoint }); }).catch(function (er) { cb({ ok: false, reason: 'error', msg: String(er && er.name || er) }); });
+      };
+      if (Notification.permission === 'granted') return go();
+      if (Notification.permission === 'denied') return cb({ ok: false, reason: 'denied' });
+      var settled = false;
+      try { Notification.requestPermission().then(function (pm) { settled = true; if (pm === 'granted') go(); else if (pm === 'denied') cb({ ok: false, reason: 'denied' }); else pushAsk(go, cb); }).catch(function () { if (!settled) pushAsk(go, cb); }); } catch (x2) { pushAsk(go, cb); }
+    } catch (x) { cb({ ok: false, reason: 'error' }); }
+  }
+
   // ---- messaging with the app ----
   window.addEventListener('message', function (e) {
     if (!e.data || !e.data.__ctc) return;
@@ -143,6 +173,8 @@
         saveAll(JSON.stringify(o));
       });
       diag.save = nowHM(); diagShow();
+    } else if (e.data.__ctc === 'push_req') {
+      ctcPush(String(e.data.key || ''), function (res) { res.__ctc = 'push_res'; res.id = e.data.id; try { e.source.postMessage(res, o); } catch (x) {} });
     } else if (e.data.__ctc === 'need') {
       diag.need++; diagShow();
       (function (run) { if (window.__mem) run(window.__mem); else readAny(run); })(function (sess) {

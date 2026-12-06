@@ -1,5 +1,5 @@
 /* CarTech Mobile PWA - app shell cache */
-var CACHE = 'ctc-pwa-v8';
+var CACHE = 'ctc-pwa-v9';
 var SHELL = [
   './',
   './index.html',
@@ -45,4 +45,30 @@ self.addEventListener('fetch', function (e) {
       });
     })
   );
+});
+
+/* ---- customer order push (zero-payload: the text is fetched from the server on arrival) ---- */
+var EXEC = 'https://script.google.com/macros/s/AKfycbzngfPwYh8eYIOfW1lbEG0a-VyOtuS8XD0cKP3LeAC3GN2A_IK_drXpTjLCiqypJHH2Ww/exec';
+function hex_(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+self.addEventListener('push', function (e) {
+  e.waitUntil((async function () {
+    var title = 'متنقل كارتك', body = 'تحديث جديد على طلبك', tag = 'ctc-order';
+    try {
+      var sub = await self.registration.pushManager.getSubscription();
+      if (sub) {
+        var h = hex_(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint)));
+        var r = await fetch(EXEC + '?action=push_msg&h=' + h, { cache: 'no-store' });
+        var j = await r.json();
+        if (j && j.ok && j.title) { title = j.title; body = j.body; tag = 'ctc-' + j.order_id; }
+      }
+    } catch (x) {}
+    await self.registration.showNotification(title, { body: body, icon: 'icons/icon-192-v3.png', badge: 'icons/icon-192-v3.png', tag: tag, renotify: true, dir: 'rtl', lang: 'ar' });
+  })());
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) { if ('focus' in list[i]) return list[i].focus(); }
+    return self.clients.openWindow('./');
+  }));
 });
