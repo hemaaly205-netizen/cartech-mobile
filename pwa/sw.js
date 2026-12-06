@@ -1,14 +1,14 @@
 /* CarTech Mobile PWA - app shell cache */
-var CACHE = 'ctc-pwa-v3';
+var CACHE = 'ctc-pwa-v4';
 var SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './manifest-staff.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/icon-192-v3.png',
+  './icons/icon-512-v3.png',
+  './icons/icon-maskable-512-v3.png',
+  './icons/apple-touch-icon-v3.png'
 ];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
