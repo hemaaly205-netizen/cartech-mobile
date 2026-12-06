@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>متنقل كارتك</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b3d2e">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-startup-image" href="icons/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="icons/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="icons/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="icons/splash-1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="icons/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="icons/splash-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="متنقل كارتك">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; height: 100dvh; background: #0b3d2e; overflow: hidden; }
+  #app { position: fixed; inset: 0; width: 1px; min-width: 100%; height: 100%; height: 100dvh; border: 0; display: none; }
+  #loading { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; font-family: system-ui, sans-serif; z-index: 10; background: #0b3d2e; }
+  #loading.show { display: flex; }
+  #loading img { width: 96px; height: 96px; border-radius: 22px; }
+  #loading .spin { width: 34px; height: 34px; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%; animation: sp 0.9s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  #loading a { color: #9fd9c0; display: none; }
+  #loading.slow a { display: block; }
+  #diag { display: none; }
+
+  #installTip { position: fixed; right: 12px; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 50; display: none; background: #ffffff; color: #0b3d2e; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35); padding: 14px 16px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; direction: rtl; }
+  #installTip.show { display: flex; align-items: center; gap: 12px; }
+  #installTip img { width: 44px; height: 44px; border-radius: 12px; flex: none; }
+  #installTip .tx { flex: 1; min-width: 0; }
+  #installTip .t1 { font-weight: 700; font-size: 15px; }
+  #installTip .t2 { font-size: 12.5px; color: #4b5d55; margin-top: 2px; line-height: 1.6; }
+  #installTip .shareIco { display: inline-block; vertical-align: -3px; width: 16px; height: 16px; }
+  #installTip button { flex: none; border: 0; border-radius: 12px; padding: 10px 16px; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer; }
+  #installTip .go { background: #0b3d2e; color: #fff; }
+  #installTip .later { background: transparent; color: #7c8c84; font-weight: 600; padding: 10px 6px; }
+</style>
+</head>
+<body>
+<iframe id="app" title="متنقل كارتك" allow="geolocation; camera; clipboard-write"></iframe>
+<div id="loading" class="show">
+  <img src="icons/icon-192.png" alt="متنقل كارتك">
+  <div class="spin"></div>
+  <div>جاري فتح متنقل كارتك…</div>
+  <a id="direct" href="#">اضغط هنا إذا لم تفتح الصفحة</a>
+</div>
+<div id="installTip" role="dialog" aria-live="polite">
+  <img src="icons/icon-192.png" alt="">
+  <div class="tx">
+    <div class="t1" id="tipTitle">ثبّت تطبيق كارتك</div>
+    <div class="t2" id="tipText">وصول أسرع بضغطة واحدة من شاشتك الرئيسية</div>
+  </div>
+  <button class="go" id="tipGo">تثبيت</button>
+  <button class="later" id="tipLater">لاحقاً</button>
+</div>
+<div id="diag">D2 …</div>
+<script>
+  var EXEC = 'https://script.google.com/macros/s/AKfycbzngfPwYh8eYIOfW1lbEG0a-VyOtuS8XD0cKP3LeAC3GN2A_IK_drXpTjLCiqypJHH2Ww/exec';
+  var q = location.search || '';
+  q = q.replace(/([?&])demo=(android|ios)&?/, '$1').replace(/[?&]$/, '');
+  if (!/[?&](page|tab)=/.test(q)) q = (q && q !== '?' ? q + '&' : '?') + 'page=app&tab=customer';
+  if (q === '?') q = '?page=app&tab=customer';
+  var REQ_TAB = (q.match(/[?&]tab=(customer|rep|ops|admin|setpin|home)/) || [null, 'customer'])[1];
+  var SKEY = 'ctc_wrap_sess', DKEY = 'ctc_wrap_diag';
+  var fr = document.getElementById('app');
+  var ld = document.getElementById('loading');
+  var dg = document.getElementById('diag');
+  var diag = { found: 'none', save: '-', need: 0, rx: 0, org: '-', w: '?' };
+  try { localStorage.setItem('ctc_wrap_wtest', '1'); localStorage.removeItem('ctc_wrap_wtest'); diag.w = 'ok'; } catch (e) { diag.w = 'fail'; }
+  try { var od = JSON.parse(localStorage.getItem(DKEY) || 'null'); if (od) diag = od; } catch (e) {}
+  function diagShow() {
+    dg.textContent = 'D5 f=' + diag.found + ' s=' + diag.save + ' n=' + diag.need + ' rx=' + diag.rx + ' w=' + diag.w + ' org=' + diag.org; dg.title = String(diag.last || '');
+    try { localStorage.setItem(DKEY, JSON.stringify(diag)); } catch (e) {}
+  }
+  function nowHM() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  // ---- redundant stores: localStorage + first-party cookie + IndexedDB ----
+  function sLS(v) { try { if (v == null) localStorage.removeItem(SKEY); else localStorage.setItem(SKEY, v); } catch (e) {} }
+  function gLS() { try { return localStorage.getItem(SKEY); } catch (e) { return null; } }
+  function sCK(v) { try { document.cookie = SKEY + '=' + encodeURIComponent(v) + ';max-age=31536000;path=/;SameSite=Lax'; } catch (e) {} }
+  function gCK() { try { var m = document.cookie.match(new RegExp('(?:^|; )' + SKEY + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; } catch (e) { return null; } }
+  function idbOpen(cb) {
+    try {
+      var r = indexedDB.open('ctc_wrap', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('kv'); };
+      r.onsuccess = function () { cb(r.result); };
+      r.onerror = function () { cb(null); };
+    } catch (e) { cb(null); }
+  }
+  function sIDB(v) { idbOpen(function (db) { if (!db) return; try { db.transaction('kv', 'readwrite').objectStore('kv').put(v, SKEY); } catch (e) {} }); }
+  function gIDB(cb) { idbOpen(function (db) { if (!db) return cb(null); try { var g = db.transaction('kv', 'readonly').objectStore('kv').get(SKEY); g.onsuccess = function () { cb(g.result || null); }; g.onerror = function () { cb(null); }; } catch (e) { cb(null); } }); }
+  function saveAll(str) { sLS(str); sCK(str); sIDB(str); }
+
+  function parseSess(s) {
+    try {
+      var o = JSON.parse(s || 'null');
+      if (!o) return null;
+      if (o.staff && o.staff.tab) { o.tabs = {}; o.tabs[o.staff.tab] = o.staff; delete o.staff; }
+      if (!o.tabs && !o.cust) return null;
+      if (!o.tabs) o.tabs = {};
+      return o;
+    } catch (e) { return null; }
+  }
+  function pickStaff(sess) {
+    if (!sess || !sess.tabs) return null;
+    if (REQ_TAB === 'home') {
+      var best = null;
+      ['admin', 'ops', 'rep'].forEach(function (k) { var x = sess.tabs[k]; if (x && x.token && (!best || Number(x.at || 0) > Number(best.at || 0))) best = x; });
+      return best;
+    }
+    return sess.tabs[REQ_TAB] || null;
+  }
+
+  // ---- messaging with the app ----
+  window.addEventListener('message', function (e) {
+    if (!e.data || !e.data.__ctc) return;
+    diag.rx++;
+    try { diag.last = JSON.stringify(e.data).slice(0, 60); } catch (x) { diag.last = '?'; }
+    try { diag.org = String(e.origin || '-').replace('https://', '').split('.').slice(-3).join('.'); } catch (x) {}
+    diagShow();
+    var o = String(e.origin || '');
+    if (o !== 'https://script.google.com' && o.indexOf('script.googleusercontent.com') < 0) return;
+    if (e.data.__ctc === 'save') {
+      readAny(function (cur) {
+        var o = cur || { tabs: {}, cust: null };
+        if (!o.tabs) o.tabs = {};
+        var st = e.data.staff;
+        if (st && st.token && st.tab) o.tabs[st.tab] = st;
+        if (e.data.cust) o.cust = e.data.cust;
+        o.at = Date.now();
+        saveAll(JSON.stringify(o));
+      });
+      diag.save = nowHM(); diagShow();
+    } else if (e.data.__ctc === 'need') {
+      diag.need++; diagShow();
+      readAny(function (sess) {
+        try { e.source.postMessage({ __ctc: 'sess', staff: pickStaff(sess), cust: sess ? sess.cust || null : null }, o); } catch (x) {}
+      });
+    }
+  });
+
+  // ---- boot: read session from any store BEFORE showing the app ----
+  function readAny(cb) {
+    var s = gLS(); if (parseSess(s)) return cb(parseSess(s), 'LS');
+    s = gCK(); if (parseSess(s)) return cb(parseSess(s), 'CK');
+    var done = false;
+    var to = setTimeout(function () { if (!done) { done = true; cb(null, 'none'); } }, 1200);
+    gIDB(function (s2) {
+      if (done) return; done = true; clearTimeout(to);
+      var p = parseSess(s2);
+      cb(p, p ? 'IDB' : 'none');
+    });
+  }
+  readAny(function (saved, where) {
+    diag.found = where; diagShow();
+    var target = EXEC + (REQ_TAB === 'home' ? '?page=app' : q);
+    if (saved) {
+      try { target += '&ws=' + btoa(unescape(encodeURIComponent(JSON.stringify({ staff: pickStaff(saved), cust: saved.cust || null })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) {}
+      saveAll(JSON.stringify(saved)); // re-heal every store from the survivor
+    }
+    fr.src = target;
+    document.getElementById('direct').href = target;
+    fr.style.display = 'block';
+    var loaded = false;
+    fr.addEventListener('load', function () { loaded = true; ld.classList.remove('show'); });
+    setTimeout(function () { if (!loaded) ld.classList.add('slow'); }, 12000);
+  });
+
+  // ---- PWA install UX ----
+  (function () {
+    var tip = document.getElementById('installTip');
+    var t2 = document.getElementById('tipText');
+    var go = document.getElementById('tipGo');
+    var later = document.getElementById('tipLater');
+    var DKEY2 = 'ctc_pwa_tip_dismissed';
+    var deferred = null;
+    var demo = (location.search.match(/[?&]demo=(android|ios)/) || [null, null])[1];
+    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    function dismissedRecently() {
+      try { var t = Number(localStorage.getItem(DKEY2) || 0); return Date.now() - t < 7 * 864e5; } catch (e) { return false; }
+    }
+    function showAndroid() {
+      document.getElementById('tipTitle').textContent = 'ثبّت تطبيق كارتك';
+      t2.textContent = 'وصول أسرع بضغطة واحدة من شاشتك الرئيسية';
+      go.style.display = '';
+      tip.classList.add('show');
+    }
+    function showIOS() {
+      document.getElementById('tipTitle').textContent = 'ثبّت تطبيق كارتك على جهازك';
+      t2.innerHTML = 'اضغط زر المشاركة <svg class="shareIco" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M6 10l6-6 6 6"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg> ثم اختر «إضافة إلى الشاشة الرئيسية»';
+      go.style.display = 'none';
+      tip.classList.add('show');
+    }
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferred = e;
+      if (demo !== 'ios' && !isStandalone && !dismissedRecently()) showAndroid();
+    });
+    go.addEventListener('click', function () {
+      if (!deferred) return;
+      deferred.prompt();
+      deferred.userChoice.then(function () { deferred = null; tip.classList.remove('show'); });
+    });
+    later.addEventListener('click', function () {
+      tip.classList.remove('show');
+      try { localStorage.setItem(DKEY2, String(Date.now())); } catch (e) {}
+    });
+    if (isStandalone) {
+      tip.classList.remove('show');
+    } else if (demo === 'android') {
+      showAndroid();
+    } else if (demo === 'ios' || (isIOS && !dismissedRecently())) {
+      showIOS();
+    }
+    window.addEventListener('appinstalled', function () { tip.classList.remove('show'); });
+  })();
+
+  // ---- service worker ----
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>
