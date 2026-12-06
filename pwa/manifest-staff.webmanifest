@@ -5,7 +5,7 @@
   "lang": "ar",
   "dir": "rtl",
   "id": "./staff/",
-  "start_url": "./?tab=home",
+  "start_url": "./staff/",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

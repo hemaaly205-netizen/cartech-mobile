@@ -1,10 +1,12 @@
 /* CarTech Mobile PWA - app shell cache */
-var CACHE = 'ctc-pwa-v5';
+var CACHE = 'ctc-pwa-v6';
 var SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './manifest-staff.webmanifest',
+  './staff/',
+  './staff/index.html',
   './icons/icon-192-v3.png',
   './icons/icon-512-v3.png',
   './icons/icon-maskable-512-v3.png',
