@@ -128,8 +128,8 @@
         var o = cur || { tabs: {}, cust: null };
         if (!o.tabs) o.tabs = {};
         var st = e.data.staff;
-        if (st && st.token && st.tab) o.tabs[st.tab] = st;
-        if (e.data.cust) o.cust = e.data.cust;
+        if (e.data.clear === 'staff') o.tabs = {}; else if (st && st.token && st.tab) o.tabs[st.tab] = st;
+        if (e.data.clear === 'cust') o.cust = null; else if (e.data.cust) o.cust = e.data.cust;
         o.at = Date.now();
         saveAll(JSON.stringify(o));
       });
