@@ -132,19 +132,20 @@
     var o = String(e.origin || '');
     if (o !== 'https://script.google.com' && o.indexOf('script.googleusercontent.com') < 0) return;
     if (e.data.__ctc === 'save') {
-      readAny(function (cur) {
+      (function (run) { if (window.__mem) run(JSON.parse(JSON.stringify(window.__mem))); else readAny(run); })(function (cur) {
         var o = cur || { tabs: {}, cust: null };
         if (!o.tabs) o.tabs = {};
         var st = e.data.staff;
         if (e.data.clear === 'staff') o.tabs = {}; else if (st && st.token && st.tab) o.tabs[st.tab] = st;
         if (e.data.clear === 'cust') o.cust = null; else if (e.data.cust) o.cust = e.data.cust;
         o.at = Date.now();
+        window.__mem = JSON.parse(JSON.stringify(o));
         saveAll(JSON.stringify(o));
       });
       diag.save = nowHM(); diagShow();
     } else if (e.data.__ctc === 'need') {
       diag.need++; diagShow();
-      readAny(function (sess) {
+      (function (run) { if (window.__mem) run(window.__mem); else readAny(run); })(function (sess) {
         try { e.source.postMessage({ __ctc: 'sess', staff: pickStaff(sess), cust: sess ? sess.cust || null : null }, o); } catch (x) {}
       });
     }
