@@ -1,5 +1,5 @@
 /* CarTech Mobile PWA - app shell cache */
-var CACHE = 'ctc-pwa-v14';
+var CACHE = 'ctc-pwa-v15';
 var SHELL = [
   './',
   './index.html',
