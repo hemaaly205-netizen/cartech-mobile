@@ -198,6 +198,7 @@
     diagShow();
     var o = String(e.origin || '');
     if (o !== 'https://script.google.com' && o.indexOf('script.googleusercontent.com') < 0) return;
+    if (e.data.__ctc === 'ready') { window.__ctcReady = true; ld.classList.remove('show'); return; }
     if (e.data.__ctc === 'save') {
       (function (run) { if (window.__mem) run(JSON.parse(JSON.stringify(window.__mem))); else readAny(run); })(function (cur) {
         var o = { cust: cur ? cur.cust : null };
@@ -231,9 +232,8 @@
     fr.src = target;
     document.getElementById('direct').href = target;
     fr.style.display = 'block';
-    var loaded = false;
-    fr.addEventListener('load', function () { loaded = true; ld.classList.remove('show'); });
-    setTimeout(function () { if (!loaded) ld.classList.add('slow'); }, 12000);
+    fr.addEventListener('load', function () { window.__ctcReady = true; ld.classList.remove('show'); });
+    setTimeout(function () { if (!window.__ctcReady) ld.classList.add('slow'); }, 12000);
   });
 
   // ---- PWA install UX ----
