@@ -92,6 +92,7 @@
 .fp-dot.on { background:#1fa855; box-shadow:0 0 0 3px rgba(31,168,85,.22); }
 .fp-userhead .fp-userinfo b.fp-nm-on { color:#128a45; }
 .fp-userhead .fp-userinfo b.fp-nm-off { color:#7a8380; }
+.fp-btn.fp-inv-ok { background: #075e54; color: #fff; border-color: #075e54; }
 .fp-badge.fp-pend { color:#9a6700; background:#fff3d6; padding:3px 10px; border-radius:999px; }
 .fp-invlink { word-break:break-all; direction:ltr; text-align:left; font-size:12px; background:#f3f6f5; padding:8px; border-radius:8px; margin-top:6px; }
 .fp-badge { font-style: normal; font-size: 12px; font-weight: 700; color: #075e54; }
@@ -1772,7 +1773,7 @@ function toOrder(o) {
     phone: String(o.phone || ''), city: String(o.city || ''), district: String(o.district_text || ''), service: (services.filter(function (s) { return s.id === o.service; })[0] || services[0]).name,
     fee: Number(o.fee).toFixed(2), photo: String(o.registration_photo || ''), status: ({ en_route: 'enroute', on_the_way: 'enroute' })[o.status] || (['new','inprogress','enroute','arrived','done','damage','canceled'].indexOf(o.status) >= 0 ? o.status : 'new'),
     pdate: String(o.preferred_date || '').slice(0, 10), rep: String(o.assigned_rep_name || ''), repPhone: String(o.assigned_rep_phone || ''), date: String(o.created_at || ''), doneDate: String(o.done_at || ''), loc: (o.lat !== '' && o.lng !== '' && !isNaN(lat) && !isNaN(lon)) ? { lat: lat, lon: lon } : null,
-    note: notes.replace(/\[src:[a-z]+\]\s*/, '').trim(), presence: String(o.presence || ''), postponed: !!o.postponed, weight: String(o.vehicle_weight || ''), year: String(o.model_year || ''), liability: String(o.liability || ''), payStatus: String(o.payment_status || ''), payMethod: String(o.payment_method || ''), lastAction: o.last_action || null, callInfo: o.call_info || null };
+    note: notes.replace(/\[src:[a-z]+\]\s*/, '').trim(), presence: String(o.presence || ''), postponed: !!o.postponed, weight: String(o.vehicle_weight || ''), year: String(o.model_year || ''), liability: String(o.liability || ''), payStatus: String(o.payment_status || ''), payMethod: String(o.payment_method || ''), hasInv: !!o.has_invoice, lastAction: o.last_action || null, callInfo: o.call_info || null };
 }
 function mapUrl(o) { return 'https://www.google.com/maps?q=' + (o.loc ? o.loc.lat + ',' + o.loc.lon : encodeURIComponent((o.district ? o.district + ' ' : '') + o.city)); }
 function netMsg(r) { return r.error === 'network' ? 'تعذر الاتصال بالخادم، حاول مرة أخرى. التفاصيل: ' + (r.detail || '') : r.error; }
@@ -2206,7 +2207,7 @@ function ppCell(o) {
 var __opsOpen = {};
 function opsInvParts(o) {
   var note = h('span', { class: 'fp-invnote', 'data-testid': 'opsinvnote-' + o.id });
-  var btn = h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'opsinv-' + o.id, onclick: function () {
+  var btn = h('button', { type: 'button', class: 'fp-btn' + (o.hasInv ? ' fp-inv-ok' : ''), 'data-testid': 'opsinv-' + o.id, onclick: function () {
     btn.disabled = true; note.textContent = P('جاري التحميل...', 'Loading...');
     call('invoice_get', { order_id: o.id }).then(function (r) {
       btn.disabled = false;
