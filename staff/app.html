@@ -3023,6 +3023,7 @@ function renderOps(mode) {
   if (can('audit_filter')) ofFields.push({ k: 'actor', l: 'الموظف', t: 'sel', dyn: 'actor' });
   var ofConds = [];
   var ofA = { F: JSON.parse(JSON.stringify(OF)), conds: [] };
+  if (window.__ofApplied) { ofA = JSON.parse(JSON.stringify(window.__ofApplied)); ofA.F.actor = ''; ofA.conds = ofA.conds.filter(function (k) { return k !== 'actor'; }); }
   var ofOverlay = null;
   function ofDef(k) { for (var i = 0; i < ofFields.length; i++) if (ofFields[i].k === k) return ofFields[i]; return null; }
   function ofUniq(fn) { var s = {}, a = []; all.forEach(function (o) { var v = fn(o); if (v && !s[v]) { s[v] = 1; a.push(v); } }); a.sort(); return a; }
@@ -3037,7 +3038,7 @@ function renderOps(mode) {
   function ofAdd(k) { if (ofConds.indexOf(k) < 0) ofConds.push(k); }
   function ofClose() { if (ofOverlay && ofOverlay.parentNode) ofOverlay.parentNode.removeChild(ofOverlay); ofOverlay = null; }
   function ofSave() {
-    ofA = { F: JSON.parse(JSON.stringify(OF)), conds: ofConds.slice() }; ofClose();
+    ofA = { F: JSON.parse(JSON.stringify(OF)), conds: ofConds.slice() }; ofClose(); window.__ofApplied = JSON.parse(JSON.stringify(ofA));
     actorFilter = ofA.F.actor || 'all'; actorIds = null;
     if (actorFilter === 'all') { draw(); return; }
     cnt.textContent = 'جاري التحميل...';
@@ -3900,7 +3901,7 @@ function finXlsx(sheets) {
 }
 function renderFinance() {
   var today = new Date(); function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
-  var F = { from: iso(new Date(today.getFullYear(), today.getMonth(), 1)), to: iso(today), date_field: 'created', pay_status: '', pay_method: '', service: '', status: 'done', rep: '', city: '', district: '', q: '' };
+  var F = { from: '', to: '', date_field: 'created', pay_status: '', pay_method: '', service: '', status: '', rep: '', city: '', district: '', q: '' };
   var lists = { reps: [], cities: [] }, last = null, shown = 200;
   var body = h('div', { class: 'fp-body fp-orders' }), errEl = h('div'), filtEl = h('div'), sumEl = h('div'), tblEl = h('div');
   function say(m) { clear(errEl); if (m) errEl.appendChild(h('div', { class: 'fp-error', role: 'alert' }, m)); }
@@ -3917,8 +3918,9 @@ function renderFinance() {
     { k: 'district', l: 'الحي', t: 'text', ph: 'جزء من اسم الحي' },
     { k: 'q', l: 'رقم الطلب / رقم الحادث / الجوال', t: 'text', ph: 'اكتب الرقم' }
   ];
-  var conds = ['status', 'from', 'to'];
+  var conds = [];
   var applied = { F: JSON.parse(JSON.stringify(F)), conds: conds.slice() };
+  if (window.__finApplied) { applied = JSON.parse(JSON.stringify(window.__finApplied)); F = JSON.parse(JSON.stringify(applied.F)); conds = applied.conds.slice(); }
   var overlay = null;
   function fdef(k) { for (var i = 0; i < FIELDS.length; i++) if (FIELDS[i].k === k) return FIELDS[i]; return null; }
   function fopts(f) {
@@ -3931,7 +3933,7 @@ function renderFinance() {
   function addCond(k) { if (conds.indexOf(k) < 0) conds.push(k); }
   function payload() { var p = {}; Object.keys(applied.F).forEach(function (k) { if (applied.F[k]) p[k] = applied.F[k]; }); return p; }
   function closeDlg() { if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay); overlay = null; }
-  function saveDlg() { applied = { F: JSON.parse(JSON.stringify(F)), conds: conds.slice() }; closeDlg(); drawFilters(); load(); }
+  function saveDlg() { applied = { F: JSON.parse(JSON.stringify(F)), conds: conds.slice() }; window.__finApplied = JSON.parse(JSON.stringify(applied)); closeDlg(); drawFilters(); load(); }
   function openDlg() { F = JSON.parse(JSON.stringify(applied.F)); conds = applied.conds.slice(); drawDlg(); }
   function condRow(idx) {
     var k = conds[idx], f = fdef(k), narrow = window.innerWidth < 560;
