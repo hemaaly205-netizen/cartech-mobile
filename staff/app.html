@@ -1444,7 +1444,7 @@ var statusText = {canceled:'ملغي',damage:'يوجد ضرر','new':'جاري �
 var presenceText = {present:'متواجد الآن',unconfirmed:'لم يتم التأكيد',absent:'تأجيل'};
 var presenceCls = {present:'fp-pres-ok',unconfirmed:'fp-pres-warn',absent:'fp-pres-off'};
 function custStatus(x) { var st = x.status === 'en_route' || x.status === 'on_the_way' ? 'enroute' : x.status; if (st === 'new' || !st) return 'قيد المراجعة'; return ({ canceled: 'ملغي', damage: 'يوجد ضرر', inprogress: 'جاري التنفيذ', enroute: 'الفني متوجه إليك', arrived: 'وصل فني التقدير', done: 'تم التقدير' })[st] || String(st); }
-var roleText = {rep:'فني التقدير',ops:'موظف عمليات',admin:'مدير النظام'};
+var roleText = {rep:'فني التقدير',ops:'موظف عمليات',admin:'مدير النظام',finance:'المالية'};
 var LOGO1 = window.LOGO_CARTECH, LOGO2 = window.LOGO_TAQDEER, OPS_VIDEO = window.OPS_VIDEO_SRC || '';
 
 function h(tag, attrs) {
@@ -1532,7 +1532,7 @@ function openDamage(orderId) {
 var __dmgCache = {};
 // ---- Staff chat (polls only while a chat view is open; idle badge check every 20s while the app is visible) ----
 var CHAT = { baseTitle: '', sendQ: Promise.resolve(), lastTypeSent: 0, toastEl: null, started: false, open: false, view: 'list', peer: null, msgs: [], after: 0, peerRead: 0, peerTyping: false, unread: {}, total: 0, synced: false, timer: null, idleTimer: null, lastTyped: 0, ac: null, users: [], busy: false, ov: null };
-function chatRole(r) { return r === 'rep' ? P('فني التقدير', 'Technician') : r === 'ops' ? P('عمليات', 'Operations') : r === 'admin' ? P('مدير النظام', 'Admin') : ''; }
+function chatRole(r) { return r === 'rep' ? P('فني التقدير', 'Technician') : r === 'ops' ? P('عمليات', 'Operations') : r === 'admin' ? P('مدير النظام', 'Admin') : r === 'finance' ? P('المالية', 'Finance') : ''; }
 function chatTime(ts) { try { return new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' }); } catch (e) { return ''; } }
 function chatBeep() {
   try {
@@ -1841,6 +1841,7 @@ function staffScreens(u) {
   if (r === 'admin') return ['ops', 'admin'];
   if (r === 'ops') return ['ops'];
   if (r === 'rep') return ['rep'];
+  if (r === 'finance') return ['ops'];
   return [];
 }
 if (['customer','rep','ops','admin','setpin'].indexOf(tab) < 0) tab = 'customer';
@@ -1882,10 +1883,11 @@ function render() {
   }
   if (session && session.token) startBeat();
   if (tab === 'rep') return renderRep();
-  if (tab === 'ops') { opsView = fixView(opsView); if (!opsView) return renderNoAccess(); if (opsView === 'invoices') return renderInvoices(); return renderOps(opsView); }
+  if (tab === 'ops') { opsView = fixView(opsView); if (!opsView) return renderNoAccess(); if (opsView === 'invoices') return renderInvoices(); if (opsView === 'finance') return renderFinance(); return renderOps(opsView); }
   adminView = fixView(adminView); if (!adminView) return renderNoAccess();
   if (adminView === 'users') return renderAdmin();
   if (adminView === 'invoices') return renderInvoices();
+  if (adminView === 'finance') return renderFinance();
   return renderOps(adminView);
 }
 var drawerEl = null;
@@ -1899,10 +1901,10 @@ function openDrawer(items, current) {
   drawerEl = h('div', { class: 'fp-droot', dir: 'rtl' }, bd, panel);
   document.body.appendChild(drawerEl);
 }
-var PERM_DEF = { admin: ['orders', 'reps', 'analysis', 'users', 'bookings', 'invoices'], ops: ['orders', 'reps', 'analysis', 'bookings', 'invoices'], rep: [] };
-var PERM_LABELS = [['orders', 'إدارة العمليات'], ['reps', 'فنيو التقدير'], ['analysis', 'التحليل اليومي'], ['users', 'المستخدمين'], ['bookings', 'الحجوزات'], ['invoices', 'الفواتير'], ['audit', 'سجل الإجراءات (الكامل)'], ['audit_last', 'سطر آخر إجراء'], ['audit_filter', 'فلتر الموظفين'], ['audit_call', 'مؤشر الاتصال'], ['arch_search', 'البحث في الأرشيف']];
+var PERM_DEF = { admin: ['orders', 'reps', 'analysis', 'users', 'bookings', 'invoices'], ops: ['orders', 'reps', 'analysis', 'bookings', 'invoices'], finance: ['finance'], rep: [] };
+var PERM_LABELS = [['orders', 'إدارة العمليات'], ['reps', 'فنيو التقدير'], ['analysis', 'التحليل اليومي'], ['users', 'المستخدمين'], ['bookings', 'الحجوزات'], ['invoices', 'الفواتير'], ['audit', 'سجل الإجراءات (الكامل)'], ['audit_last', 'سطر آخر إجراء'], ['audit_filter', 'فلتر الموظفين'], ['audit_call', 'مؤشر الاتصال'], ['arch_search', 'البحث في الأرشيف'], ['finance', 'المالية (سجل الدفع)']];
 var RES_LABELS = { dismissed: 'محذوفة', review: 'ملتبس — أكثر من طلب', no_order: 'لا يوجد طلب مطابق', no_phone: 'بدون جوال سعودي', pdf_failed: 'فشل جلب PDF', would_link: 'مطابقة فريدة (معاينة)', linked: 'رُبطت' };
-var SECT_LABELS = { ops: 'إدارة العمليات', reps: 'فنيو التقدير', analysis: 'التحليل اليومي', users: 'المستخدمين', invoices: 'الفواتير', archive: 'الأرشيف' };
+var SECT_LABELS = { ops: 'إدارة العمليات', reps: 'فنيو التقدير', analysis: 'التحليل اليومي', users: 'المستخدمين', invoices: 'الفواتير', finance: 'المالية', archive: 'الأرشيف' };
 function permsOf(u) {
   if (u && u.role === 'admin') return PERM_LABELS.map(function (x) { return x[0]; });
   var p = u && u.permissions;
@@ -1915,6 +1917,7 @@ function allowedSections() {
   var a = [];
   if (can('orders') || can('bookings')) a.push('ops');
   if (can('invoices')) a.push('invoices');
+  if (can('finance')) a.push('finance');
   if (can('reps')) a.push('reps');
   if (can('analysis')) a.push('analysis');
   if (can('users')) a.push('users');
@@ -3247,7 +3250,7 @@ function renderAdmin() {
         var nr = e.target.value;
         if (nr === u.role) return;
         upsert(u, { role: nr }, 'تم تغيير دور ' + u.name + ' إلى ' + roleText[nr]).then(function (r) { if (r.ok) load(); else draw(); });
-      } }, h('option', { value: 'rep' }, 'فني التقدير'), h('option', { value: 'ops' }, 'موظف عمليات'), h('option', { value: 'admin' }, 'مدير النظام'));
+      } }, h('option', { value: 'rep' }, 'فني التقدير'), h('option', { value: 'ops' }, 'موظف عمليات'), h('option', { value: 'finance' }, 'المالية'), h('option', { value: 'admin' }, 'مدير النظام'));
       rl2.value = u.role;
       card.appendChild(h('div', { class: 'fp-actions' }, h('span', null, 'الدور:'), rl2));
       if (editPhone === u.phone) {
@@ -3271,7 +3274,7 @@ function renderAdmin() {
     });
     var nm = h('input', { id: 'ad-name', class: 'fp-input', placeholder: 'اسم المستخدم', value: f.name, oninput: function (e) { f.name = e.target.value; } });
     var ph = h('input', { id: 'ad-phone', class: 'fp-input', type: 'tel', dir: 'ltr', style: 'text-align:right', placeholder: '05xxxxxxxx', value: f.phone, oninput: function (e) { f.phone = e.target.value; } });
-    var rl = h('select', { id: 'ad-role', class: 'fp-input', onchange: function (e) { f.role = e.target.value; draw(); } }, h('option', { value: 'rep' }, 'فني التقدير'), h('option', { value: 'ops' }, 'موظف عمليات'), h('option', { value: 'admin' }, 'مدير النظام')); rl.value = f.role;
+    var rl = h('select', { id: 'ad-role', class: 'fp-input', onchange: function (e) { f.role = e.target.value; draw(); } }, h('option', { value: 'rep' }, 'فني التقدير'), h('option', { value: 'ops' }, 'موظف عمليات'), h('option', { value: 'finance' }, 'المالية'), h('option', { value: 'admin' }, 'مدير النظام')); rl.value = f.role;
     var pn = h('input', { id: 'ad-pin', class: 'fp-input', inputmode: 'numeric', dir: 'ltr', maxlength: '8', style: 'text-align:right', placeholder: '0000', value: f.pin, oninput: function (e) { f.pin = e.target.value; } });
     var em = h('input', { id: 'ad-email', class: 'fp-input', type: 'email', dir: 'ltr', style: 'text-align:right', placeholder: 'name@example.com', value: f.email, oninput: function (e) { f.email = e.target.value; } });
     body.appendChild(h('div', { class: 'fp-card fp-add' }, h('b', null, 'إضافة مستخدم'),
@@ -3741,6 +3744,147 @@ function bkCards(bs, os) {
       (x.status === 'canceled' || x.status === 'damage') ? h('em', { class: 'fp-badge' }, custStatus(x)) : ordSteps(x, x.status === 'en_route' || x.status === 'on_the_way' ? 'enroute' : (x.status || 'new')), pushWrap(x), invSection(x), (x.status === 'enroute' || x.status === 'en_route' || x.status === 'on_the_way') ? h('button', { type: 'button', class: 'fp-btn fp-main fp-trkbtn', 'data-testid': 'trk-' + x.order_id, onclick: function () { openTrack(x); } }, '📍 تتبع فني التقدير') : null)));
   });
   return out;
+}
+var FIN_ST = { 'new': 'جديد', inprogress: 'جاري التنفيذ', enroute: 'متوجه', arrived: 'وصل الموقع', done: 'تم التقدير', canceled: 'إلغاء', damage: 'يوجد ضرر' };
+var FIN_SVC = { regular: 'عادية', premium: 'مميزة', outside: 'خارج المدينة' };
+var FIN_PM = { cash: 'كاش', network: 'شبكة', transfer: 'تحويل بنكي' };
+function finMoney(n) { return (Math.round(Number(n || 0) * 100) / 100).toFixed(2); }
+var FIN_CRC = null;
+function finCrc(b) {
+  if (!FIN_CRC) { FIN_CRC = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); FIN_CRC[n] = c >>> 0; } }
+  var crc = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) crc = FIN_CRC[(crc ^ b[i]) & 255] ^ (crc >>> 8); return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function finZip(files) {
+  var enc = new TextEncoder(), parts = [], cd = [], off = 0;
+  function u16(v) { return [v & 255, (v >>> 8) & 255]; }
+  function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+  files.forEach(function (f) {
+    var nm = enc.encode(f.name), d = enc.encode(f.text), crc = finCrc(d);
+    var lh = [0x50, 0x4b, 3, 4].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(d.length), u32(d.length), u16(nm.length), u16(0));
+    parts.push(new Uint8Array(lh), nm, d);
+    cd.push({ nm: nm, crc: crc, len: d.length, off: off });
+    off += lh.length + nm.length + d.length;
+  });
+  var cdStart = off, cdSize = 0;
+  cd.forEach(function (e) {
+    var h1 = [0x50, 0x4b, 1, 2].concat(u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(e.crc), u32(e.len), u32(e.len), u16(e.nm.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(e.off));
+    parts.push(new Uint8Array(h1), e.nm); cdSize += h1.length + e.nm.length;
+  });
+  parts.push(new Uint8Array([0x50, 0x4b, 5, 6].concat(u16(0), u16(0), u16(cd.length), u16(cd.length), u32(cdSize), u32(cdStart), u16(0))));
+  return new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function finXml(s) { return String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function finColName(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+function finXlsx(sheets) {
+  var hd = '<'+'?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  var files = [];
+  files.push({ name: '[Content_Types].xml', text: hd + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' + sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>' });
+  files.push({ name: '_rels/.rels', text: hd + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' });
+  files.push({ name: 'xl/workbook.xml', text: hd + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + finXml(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>' });
+  files.push({ name: 'xl/_rels/workbook.xml.rels', text: hd + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '</Relationships>' });
+  sheets.forEach(function (s, i) {
+    var nc = s.rows.reduce(function (m, r) { return Math.max(m, r.length); }, 1);
+    var x = hd + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><cols><col min="1" max="' + nc + '" width="20" customWidth="1"/></cols><sheetData>';
+    s.rows.forEach(function (r, ri) {
+      x += '<row r="' + (ri + 1) + '">';
+      r.forEach(function (v, ci) {
+        var ref = finColName(ci) + (ri + 1);
+        if (typeof v === 'number') x += '<c r="' + ref + '"><v>' + v + '</v></c>';
+        else x += '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + finXml(v) + '</t></is></c>';
+      });
+      x += '</row>';
+    });
+    files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', text: x + '</sheetData></worksheet>' });
+  });
+  return finZip(files);
+}
+function renderFinance() {
+  var today = new Date(); function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  var F = { from: iso(new Date(today.getFullYear(), today.getMonth(), 1)), to: iso(today), date_field: 'created', pay_status: '', pay_method: '', service: '', status: 'done', rep: '', city: '', district: '', q: '' };
+  var lists = { reps: [], cities: [] }, last = null, shown = 200;
+  var body = h('div', { class: 'fp-body fp-orders' }), errEl = h('div'), filtEl = h('div'), sumEl = h('div'), tblEl = h('div');
+  function say(m) { clear(errEl); if (m) errEl.appendChild(h('div', { class: 'fp-error', role: 'alert' }, m)); }
+  function sel(label, key, opts) {
+    var s = h('select', { class: 'fp-input', 'data-testid': 'fin-' + key, onchange: function (e) { F[key] = e.target.value; } }, opts.map(function (o) { return h('option', { value: o[0] }, o[1]); }));
+    s.value = F[key]; return h('label', { style: 'display:block;margin:6px 0' }, label, s);
+  }
+  function inp(label, key, type, ph) {
+    var i = h('input', { class: 'fp-input', type: type || 'text', value: F[key], placeholder: ph || '', 'data-testid': 'fin-' + key, dir: type === 'date' ? 'ltr' : 'rtl', oninput: function (e) { F[key] = e.target.value; }, onchange: function (e) { F[key] = e.target.value; } });
+    return h('label', { style: 'display:block;margin:6px 0' }, label, i);
+  }
+  function payload() { var p = {}; Object.keys(F).forEach(function (k) { if (F[k]) p[k] = F[k]; }); return p; }
+  function drawFilters() {
+    clear(filtEl);
+    var quick = h('div', { class: 'fp-actions' },
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { F.from = F.to = iso(new Date()); drawFilters(); } }, 'اليوم'),
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { var d = new Date(); d.setDate(d.getDate() - 6); F.from = iso(d); F.to = iso(new Date()); drawFilters(); } }, 'آخر 7 أيام'),
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { var d = new Date(); F.from = iso(new Date(d.getFullYear(), d.getMonth(), 1)); F.to = iso(d); drawFilters(); } }, 'هذا الشهر'),
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { F.from = ''; F.to = ''; drawFilters(); } }, 'كل التواريخ'));
+    var repOpts = [['', 'كل الفنيين']].concat(lists.reps.map(function (r) { return [r.phone || r.name, r.name || r.phone]; }));
+    var cityOpts = [['', 'كل المدن']].concat(lists.cities.map(function (c) { return [c, c]; }));
+    filtEl.appendChild(h('div', { class: 'fp-card' }, h('div', { class: 'fp-cardinfo' }, h('b', null, 'الفلاتر')), quick,
+      sel('نوع التاريخ', 'date_field', [['created', 'تاريخ الطلب'], ['paid', 'تاريخ الدفع'], ['done', 'تاريخ التقدير']]),
+      inp('من تاريخ', 'from', 'date'), inp('إلى تاريخ', 'to', 'date'),
+      sel('حالة الدفع', 'pay_status', [['', 'الكل'], ['paid', 'مدفوع'], ['unpaid', 'غير مدفوع']]),
+      sel('طريقة الدفع', 'pay_method', [['', 'الكل'], ['cash', 'كاش'], ['network', 'شبكة'], ['transfer', 'تحويل بنكي']]),
+      sel('نوع الخدمة', 'service', [['', 'الكل'], ['regular', 'عادية'], ['premium', 'مميزة'], ['outside', 'خارج المدينة']]),
+      sel('مرحلة الحالة', 'status', [['done', 'تم التقدير'], ['canceled', 'إلغاء'], ['damage', 'يوجد ضرر']]),
+      sel('اسم الفني (الذي قدّر الحالة)', 'rep', repOpts), sel('المدينة', 'city', cityOpts),
+      inp('الحي', 'district', 'text', 'جزء من اسم الحي'), inp('رقم الطلب / رقم الحادث / الجوال', 'q', 'text', 'ابحث'),
+      h('div', { class: 'fp-actions' },
+        h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'fin-go', onclick: load }, 'عرض'),
+        h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'fin-xlsx', onclick: exportXlsx }, '⬇ تحميل Excel'))));
+  }
+  function payAr(r) { return r.pay_status === 'paid' ? 'مدفوع' : 'غير مدفوع'; }
+  function drawResult() {
+    clear(sumEl); clear(tblEl);
+    if (!last) return;
+    var t = last.totals;
+    sumEl.appendChild(h('div', { class: 'fp-card', 'data-testid': 'fin-sum' }, h('div', { class: 'fp-cardinfo' },
+      h('b', null, 'عدد الطلبات: ' + t.count), h('span', null, 'الإجمالي: ' + finMoney(t.amount) + ' ريال'),
+      h('span', null, 'مدفوع: ' + t.paid_count + ' طلب | ' + finMoney(t.paid_amount) + ' ريال'),
+      h('span', null, 'غير مدفوع: ' + t.unpaid_count + ' طلب | ' + finMoney(t.unpaid_amount) + ' ريال'),
+      last.truncated ? h('span', { class: 'fp-error' }, 'تنبيه: النتائج أكثر من الحد، ضيّق الفلتر') : null)));
+    if (last.by_rep && last.by_rep.length) {
+      var rows = last.by_rep.map(function (r) { return h('tr', null, h('td', null, r.name || '—'), h('td', null, String(r.count)), h('td', null, finMoney(r.amount)), h('td', null, finMoney(r.paid)), h('td', null, finMoney(r.unpaid))); });
+      sumEl.appendChild(h('div', { class: 'fp-card', style: 'overflow-x:auto' }, h('b', null, 'المجموع لكل فني'),
+        h('table', { style: 'width:100%;border-collapse:collapse;text-align:right', 'data-testid': 'fin-byrep' }, h('tr', null, h('th', null, 'الفني'), h('th', null, 'الطلبات'), h('th', null, 'الإجمالي'), h('th', null, 'مدفوع'), h('th', null, 'غير مدفوع')), rows)));
+    }
+    if (!last.rows.length) { tblEl.appendChild(h('div', { class: 'fp-empty' }, 'لا توجد نتائج')); return; }
+    var head = ['رقم الطلب', 'رقم الحادث', 'الجوال', 'التاريخ', 'المدينة', 'الحي', 'الخدمة', 'الرسوم', 'حالة الدفع', 'الطريقة', 'تاريخ الدفع', 'الفني', 'الحالة'];
+    var trs = last.rows.slice(0, shown).map(function (r) {
+      return h('tr', { 'data-testid': 'fin-row-' + r.order_id }, [r.order_id, r.incident, r.phone, r.date, r.city, r.district, FIN_SVC[r.service] || r.service, finMoney(r.fee), payAr(r), FIN_PM[r.pay_method] || '', r.paid_at, r.rep_name, FIN_ST[r.status] || r.status].map(function (v, i) { return h('td', { style: 'padding:4px 8px;border-bottom:1px solid #ddd;white-space:nowrap', dir: (i < 4 || i === 10) ? 'ltr' : 'rtl' }, String(v == null ? '' : v)); }));
+    });
+    tblEl.appendChild(h('div', { class: 'fp-card', style: 'overflow-x:auto' }, h('table', { style: 'border-collapse:collapse;text-align:right;min-width:900px', 'data-testid': 'fin-table' }, h('tr', null, head.map(function (x) { return h('th', { style: 'padding:4px 8px;white-space:nowrap' }, x); })), trs)));
+    if (shown < last.rows.length) tblEl.appendChild(h('button', { type: 'button', class: 'fp-btn', style: 'display:block;width:100%;margin:8px 0', onclick: function () { shown += 200; drawResult(); } }, 'عرض المزيد (' + (last.rows.length - shown) + ')'));
+  }
+  function load() {
+    say(''); shown = 200; clear(sumEl); clear(tblEl); sumEl.appendChild(h('div', { class: 'fp-count' }, 'جاري التحميل...'));
+    call('finance_list', payload()).then(function (r) {
+      clear(sumEl);
+      if (!r.ok) { say(r.error === 'forbidden' ? 'غير مصرح' : r.error === 'network' ? netMsg(r) : r.error); return; }
+      last = r;
+      if (r.lists) { var ch = JSON.stringify(lists) !== JSON.stringify(r.lists); lists = r.lists; if (ch) drawFilters(); }
+      drawResult();
+    });
+  }
+  function exportXlsx() {
+    if (!last || !last.rows) { say('اضغط «عرض» أولاً ثم حمّل الملف'); return; }
+    say('');
+    var head = ['رقم الطلب', 'رقم الحادث', 'الجوال', 'التاريخ', 'المدينة', 'الحي', 'الخدمة', 'الرسوم (ريال)', 'حالة الدفع', 'طريقة الدفع', 'تاريخ الدفع', 'اسم الفني', 'حالة الطلب'];
+    var rows = [head].concat(last.rows.map(function (r) { return [String(r.order_id), String(r.incident || ''), String(r.phone || ''), String(r.date || ''), String(r.city || ''), String(r.district || ''), FIN_SVC[r.service] || String(r.service || ''), Number(r.fee) || 0, payAr(r), FIN_PM[r.pay_method] || '', String(r.paid_at || ''), String(r.rep_name || ''), FIN_ST[r.status] || String(r.status || '')]; }));
+    var t = last.totals;
+    rows.push([]); rows.push(['الإجمالي', '', '', '', '', '', '', Number(t.amount) || 0, 'مدفوع: ' + finMoney(t.paid_amount), 'غير مدفوع: ' + finMoney(t.unpaid_amount), '', 'عدد الطلبات: ' + t.count, '']);
+    var byrep = [['اسم الفني', 'عدد الطلبات', 'الإجمالي', 'مدفوع', 'غير مدفوع']].concat((last.by_rep || []).map(function (r) { return [String(r.name || ''), Number(r.count) || 0, Number(r.amount) || 0, Number(r.paid) || 0, Number(r.unpaid) || 0]; }));
+    var blob; try { blob = finXlsx([{ name: 'سجل الدفع', rows: rows }, { name: 'لكل فني', rows: byrep }]); } catch (e) { say('تعذر إنشاء الملف: ' + e); return; }
+    call('finance_export_log', { count: last.rows.length, filters: JSON.stringify(payload()).slice(0, 400) }).then(function () {});
+    var url = URL.createObjectURL(blob), a = h('a', { href: url, download: 'سجل-الدفع-' + iso(new Date()) + '.xlsx' });
+    document.body.appendChild(a); a.click(); setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 4000);
+  }
+  body.appendChild(errEl); body.appendChild(filtEl); body.appendChild(sumEl); body.appendChild(tblEl);
+  drawFilters();
+  shell([logos('fp-toplogos', function () { if (tab === 'admin') adminView = 'ops'; else opsView = 'ops'; render(); }), bar('المالية', sectDrawer('finance')), userbar(load), body]);
+  load();
 }
 function renderInvoices() {
   var listEl = h('div'), errEl = h('div'), bulkHost = h('div');
