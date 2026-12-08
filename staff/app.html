@@ -3804,36 +3804,84 @@ function renderFinance() {
   var lists = { reps: [], cities: [] }, last = null, shown = 200;
   var body = h('div', { class: 'fp-body fp-orders' }), errEl = h('div'), filtEl = h('div'), sumEl = h('div'), tblEl = h('div');
   function say(m) { clear(errEl); if (m) errEl.appendChild(h('div', { class: 'fp-error', role: 'alert' }, m)); }
-  function sel(label, key, opts) {
-    var s = h('select', { class: 'fp-input', 'data-testid': 'fin-' + key, onchange: function (e) { F[key] = e.target.value; } }, opts.map(function (o) { return h('option', { value: o[0] }, o[1]); }));
-    s.value = F[key]; return h('label', { style: 'display:block;margin:6px 0' }, label, s);
+  var FIELDS = [
+    { k: 'date_field', l: 'نوع التاريخ', t: 'sel', def: 'created', o: [['created', 'تاريخ الطلب'], ['paid', 'تاريخ الدفع'], ['done', 'تاريخ التقدير']] },
+    { k: 'from', l: 'من تاريخ', t: 'date' },
+    { k: 'to', l: 'إلى تاريخ', t: 'date' },
+    { k: 'pay_status', l: 'حالة الدفع', t: 'sel', o: [['paid', 'مدفوع'], ['unpaid', 'غير مدفوع']] },
+    { k: 'pay_method', l: 'طريقة الدفع', t: 'sel', o: [['cash', 'كاش'], ['network', 'شبكة'], ['transfer', 'تحويل بنكي']] },
+    { k: 'service', l: 'نوع الخدمة', t: 'sel', o: [['regular', 'عادية'], ['premium', 'مميزة'], ['outside', 'خارج المدينة']] },
+    { k: 'status', l: 'مرحلة الحالة', t: 'sel', o: [['done', 'تم التقدير'], ['canceled', 'إلغاء'], ['damage', 'يوجد ضرر']] },
+    { k: 'rep', l: 'اسم الفني (الذي قدّر الحالة)', t: 'sel', dyn: 'rep' },
+    { k: 'city', l: 'المدينة', t: 'sel', dyn: 'city' },
+    { k: 'district', l: 'الحي', t: 'text', ph: 'جزء من اسم الحي' },
+    { k: 'q', l: 'رقم الطلب / رقم الحادث / الجوال', t: 'text', ph: 'اكتب الرقم' }
+  ];
+  var conds = ['status', 'from', 'to'];
+  var applied = { F: JSON.parse(JSON.stringify(F)), conds: conds.slice() };
+  var overlay = null;
+  function fdef(k) { for (var i = 0; i < FIELDS.length; i++) if (FIELDS[i].k === k) return FIELDS[i]; return null; }
+  function fopts(f) {
+    if (f.dyn === 'rep') return lists.reps.map(function (r) { return [r.phone || r.name, r.name || r.phone]; });
+    if (f.dyn === 'city') return lists.cities.map(function (c) { return [c, c]; });
+    return f.o || [];
   }
-  function inp(label, key, type, ph) {
-    var i = h('input', { class: 'fp-input', type: type || 'text', value: F[key], placeholder: ph || '', 'data-testid': 'fin-' + key, dir: type === 'date' ? 'ltr' : 'rtl', oninput: function (e) { F[key] = e.target.value; }, onchange: function (e) { F[key] = e.target.value; } });
-    return h('label', { style: 'display:block;margin:6px 0' }, label, i);
+  function valLabel(f, v) { if (f.t === 'sel') { var os = fopts(f); for (var i = 0; i < os.length; i++) if (os[i][0] === v) return os[i][1]; } return v; }
+  function resetKey(k) { var f = fdef(k); F[k] = f && f.def ? f.def : ''; }
+  function addCond(k) { if (conds.indexOf(k) < 0) conds.push(k); }
+  function payload() { var p = {}; Object.keys(applied.F).forEach(function (k) { if (applied.F[k]) p[k] = applied.F[k]; }); return p; }
+  function closeDlg() { if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay); overlay = null; }
+  function saveDlg() { applied = { F: JSON.parse(JSON.stringify(F)), conds: conds.slice() }; closeDlg(); drawFilters(); load(); }
+  function openDlg() { F = JSON.parse(JSON.stringify(applied.F)); conds = applied.conds.slice(); drawDlg(); }
+  function condRow(idx) {
+    var k = conds[idx], f = fdef(k), narrow = window.innerWidth < 560;
+    var fs = h('select', { class: 'fp-input', 'data-testid': 'fin-field-' + idx, onchange: function (e) { var nk = e.target.value; resetKey(k); conds[idx] = nk; drawDlg(); } },
+      FIELDS.map(function (x) { var used = conds.indexOf(x.k) >= 0 && x.k !== k; return h('option', { value: x.k, disabled: used ? true : false }, x.l); }));
+    fs.value = k;
+    var op = h('span', { style: 'flex:0 0 auto;padding:8px 12px;border-radius:8px;background:#eef3f2;color:#0b4f46;font-weight:600;white-space:nowrap' }, f.t === 'text' ? 'يحتوي' : 'هو');
+    var val;
+    if (f.t === 'sel') {
+      var os = [h('option', { value: '' }, '...')].concat(fopts(f).map(function (o) { return h('option', { value: o[0] }, o[1]); }));
+      val = h('select', { class: 'fp-input', 'data-testid': 'fin-val-' + k, onchange: function (e) { F[k] = e.target.value; } }, os);
+      val.value = F[k] || '';
+    } else {
+      val = h('input', { class: 'fp-input', type: f.t === 'date' ? 'date' : 'text', value: F[k] || '', placeholder: f.ph || '', 'data-testid': 'fin-val-' + k, dir: f.t === 'date' ? 'ltr' : 'rtl',
+        oninput: function (e) { F[k] = e.target.value; }, onchange: function (e) { F[k] = e.target.value; },
+        onkeydown: function (e) { if (e.key === 'Enter') { F[k] = e.target.value; saveDlg(); } } });
+    }
+    var rm = h('button', { type: 'button', class: 'fp-btn', 'aria-label': 'حذف الفلتر', 'data-testid': 'fin-del-' + idx, onclick: function () { resetKey(k); conds.splice(idx, 1); drawDlg(); } }, '✕');
+    fs.style.cssText = 'flex:1 1 ' + (narrow ? 'auto' : '200px') + ';min-width:0;width:auto;margin:0'; val.style.cssText = 'flex:1 1 ' + (narrow ? 'auto' : '220px') + ';min-width:0;width:auto;margin:0'; rm.style.cssText = 'flex:0 0 auto;padding:6px 12px;min-width:0;width:auto;margin:0';
+    if (narrow) return h('div', { style: 'margin:8px 0;padding:8px;border:1px solid #dfe6e4;border-radius:12px;background:#fff' },
+      h('div', { style: 'display:flex;gap:8px;align-items:center' }, fs, rm),
+      h('div', { style: 'display:flex;gap:8px;align-items:center;margin-top:8px' }, op, val));
+    return h('div', { style: 'display:flex;gap:8px;align-items:center;margin:8px 0;padding:8px;border:1px solid #dfe6e4;border-radius:12px;background:#fff' }, fs, op, val, rm);
   }
-  function payload() { var p = {}; Object.keys(F).forEach(function (k) { if (F[k]) p[k] = F[k]; }); return p; }
+  function drawDlg() {
+    closeDlg();
+    var quick = h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin:8px 0' },
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { F.from = F.to = iso(new Date()); addCond('from'); addCond('to'); drawDlg(); } }, 'اليوم'),
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { var d = new Date(); d.setDate(d.getDate() - 6); F.from = iso(d); F.to = iso(new Date()); addCond('from'); addCond('to'); drawDlg(); } }, 'آخر 7 أيام'),
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { var d = new Date(); F.from = iso(new Date(d.getFullYear(), d.getMonth(), 1)); F.to = iso(d); addCond('from'); addCond('to'); drawDlg(); } }, 'هذا الشهر'),
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { F.from = ''; F.to = ''; drawDlg(); } }, 'كل التواريخ'));
+    var rows = conds.map(function (k, i) { return condRow(i); });
+    var free = FIELDS.filter(function (x) { return conds.indexOf(x.k) < 0; });
+    var addBtn = h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'fin-add', disabled: free.length ? false : true, style: 'display:block;width:100%;margin:8px 0;border-style:dashed', onclick: function () { if (free.length) { conds.push(free[0].k); drawDlg(); } } }, '+ إضافة فلتر');
+    var box = h('div', { role: 'dialog', 'aria-modal': 'true', 'data-testid': 'fin-dialog', style: 'background:#fff;border-radius:14px;width:100%;max-width:720px;box-shadow:0 10px 40px rgba(0,0,0,.3);overflow:hidden' },
+      h('div', { style: 'padding:14px 16px 4px' }, h('b', { style: 'font-size:18px' }, 'الفلتر'), h('div', { style: 'color:#0b57d0;margin-top:4px' }, 'الطلبات التي تطابق جميع الشروط التالية'), quick, rows, addBtn),
+      h('div', { style: 'display:flex;gap:10px;justify-content:space-between;padding:12px 16px;border-top:1px solid #dfe6e4;background:#fafafa' },
+        h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'fin-save', style: 'min-width:110px', onclick: saveDlg }, 'حفظ'),
+        h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'fin-cancel', style: 'min-width:110px', onclick: closeDlg }, 'إلغاء')));
+    overlay = h('div', { dir: 'rtl', style: 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:4vh 8px;overflow:auto;box-sizing:border-box', onclick: function (e) { if (e.target === overlay) closeDlg(); } }, box);
+    document.body.appendChild(overlay);
+  }
   function drawFilters() {
     clear(filtEl);
-    var quick = h('div', { class: 'fp-actions' },
-      h('button', { type: 'button', class: 'fp-btn', onclick: function () { F.from = F.to = iso(new Date()); drawFilters(); } }, 'اليوم'),
-      h('button', { type: 'button', class: 'fp-btn', onclick: function () { var d = new Date(); d.setDate(d.getDate() - 6); F.from = iso(d); F.to = iso(new Date()); drawFilters(); } }, 'آخر 7 أيام'),
-      h('button', { type: 'button', class: 'fp-btn', onclick: function () { var d = new Date(); F.from = iso(new Date(d.getFullYear(), d.getMonth(), 1)); F.to = iso(d); drawFilters(); } }, 'هذا الشهر'),
-      h('button', { type: 'button', class: 'fp-btn', onclick: function () { F.from = ''; F.to = ''; drawFilters(); } }, 'كل التواريخ'));
-    var repOpts = [['', 'كل الفنيين']].concat(lists.reps.map(function (r) { return [r.phone || r.name, r.name || r.phone]; }));
-    var cityOpts = [['', 'كل المدن']].concat(lists.cities.map(function (c) { return [c, c]; }));
-    filtEl.appendChild(h('div', { class: 'fp-card' }, h('div', { class: 'fp-cardinfo' }, h('b', null, 'الفلاتر')), quick,
-      sel('نوع التاريخ', 'date_field', [['created', 'تاريخ الطلب'], ['paid', 'تاريخ الدفع'], ['done', 'تاريخ التقدير']]),
-      inp('من تاريخ', 'from', 'date'), inp('إلى تاريخ', 'to', 'date'),
-      sel('حالة الدفع', 'pay_status', [['', 'الكل'], ['paid', 'مدفوع'], ['unpaid', 'غير مدفوع']]),
-      sel('طريقة الدفع', 'pay_method', [['', 'الكل'], ['cash', 'كاش'], ['network', 'شبكة'], ['transfer', 'تحويل بنكي']]),
-      sel('نوع الخدمة', 'service', [['', 'الكل'], ['regular', 'عادية'], ['premium', 'مميزة'], ['outside', 'خارج المدينة']]),
-      sel('مرحلة الحالة', 'status', [['done', 'تم التقدير'], ['canceled', 'إلغاء'], ['damage', 'يوجد ضرر']]),
-      sel('اسم الفني (الذي قدّر الحالة)', 'rep', repOpts), sel('المدينة', 'city', cityOpts),
-      inp('الحي', 'district', 'text', 'جزء من اسم الحي'), inp('رقم الطلب / رقم الحادث / الجوال', 'q', 'text', 'ابحث'),
-      h('div', { class: 'fp-actions' },
-        h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'fin-go', onclick: load }, 'عرض'),
-        h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'fin-xlsx', onclick: exportXlsx }, '⬇ تحميل Excel'))));
+    var chips = applied.conds.map(function (k) { var f = fdef(k), v = applied.F[k]; if (!v) return null; return h('span', { style: 'padding:4px 10px;border-radius:999px;background:#eef3f2;color:#0b4f46;font-size:13px;white-space:nowrap' }, f.l + ' ' + (f.t === 'text' ? 'يحتوي' : 'هو') + ' ' + valLabel(f, v)); }).filter(Boolean);
+    filtEl.appendChild(h('div', { class: 'fp-card', style: 'display:block;width:100%;box-sizing:border-box' },
+      h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%' },
+        h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'fin-open', onclick: openDlg }, '⚙ الفلتر (' + chips.length + ')'),
+        h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'fin-xlsx', onclick: exportXlsx }, '⬇ تحميل Excel')),
+      chips.length ? h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px' }, chips) : null));
   }
   function payAr(r) { return r.pay_status === 'paid' ? 'مدفوع' : 'غير مدفوع'; }
   function drawResult() {
