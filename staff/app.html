@@ -1773,7 +1773,7 @@ function toOrder(o) {
     phone: String(o.phone || ''), city: String(o.city || ''), district: String(o.district_text || ''), service: (services.filter(function (s) { return s.id === o.service; })[0] || services[0]).name,
     fee: Number(o.fee).toFixed(2), photo: String(o.registration_photo || ''), status: ({ en_route: 'enroute', on_the_way: 'enroute' })[o.status] || (['new','inprogress','enroute','arrived','done','damage','canceled'].indexOf(o.status) >= 0 ? o.status : 'new'),
     pdate: String(o.preferred_date || '').slice(0, 10), rep: String(o.assigned_rep_name || ''), repPhone: String(o.assigned_rep_phone || ''), date: String(o.created_at || ''), doneDate: String(o.done_at || ''), loc: (o.lat !== '' && o.lng !== '' && !isNaN(lat) && !isNaN(lon)) ? { lat: lat, lon: lon } : null,
-    note: notes.replace(/\[src:[a-z]+\]\s*/, '').trim(), presence: String(o.presence || ''), postponed: !!o.postponed, weight: String(o.vehicle_weight || ''), year: String(o.model_year || ''), liability: String(o.liability || ''), payStatus: String(o.payment_status || ''), payMethod: String(o.payment_method || ''), hasInv: !!o.has_invoice, lastAction: o.last_action || null, callInfo: o.call_info || null, enAt: String(o.en_route_at || ''), upd: String(o.updated_at || '') };
+    note: notes.replace(/\[src:[a-z]+\]\s*/, '').trim(), presence: String(o.presence || ''), postponed: !!o.postponed, weight: String(o.vehicle_weight || ''), year: String(o.model_year || ''), liability: String(o.liability || ''), payStatus: String(o.payment_status || ''), payMethod: String(o.payment_method || ''), hasInv: !!o.has_invoice, lastAction: o.last_action || null, callInfo: o.call_info || null, enAt: String(o.en_route_at || ''), arAt: String(o.arrived_at || ''), ipAt: String(o.inprogress_at || ''), upd: String(o.updated_at || '') };
 }
 function mapUrl(o) { return 'https://www.google.com/maps?q=' + (o.loc ? o.loc.lat + ',' + o.loc.lon : encodeURIComponent((o.district ? o.district + ' ' : '') + o.city)); }
 function netMsg(r) { return r.error === 'network' ? 'تعذر الاتصال بالخادم، حاول مرة أخرى. التفاصيل: ' + (r.detail || '') : r.error; }
@@ -3044,15 +3044,26 @@ function renderOps(mode) {
   }
   var chipsEl = h('div', { class: 'fp-summary' });
   var alertEl = h('div', { 'data-testid': 'ops-alerts' }), alertSeen = {};
-  var ALERT_MIN = { unassigned: 10, notStarted: 30, enroute: 60 };
+  var ALERT_MIN = { unassigned: 10, notStarted: 30, enroute: 60, ipNotStarted: 30, arrived: 90 };
+  var WORK_H = [10, 20], RY = 3 * 3600000;
+  function riyadhHour(ms) { return new Date(ms + RY).getUTCHours() + new Date(ms + RY).getUTCMinutes() / 60; }
+  function ageWork(s) {
+    var t = new Date(String(s || '').replace(' ', 'T')).getTime(); if (isNaN(t)) return null;
+    var now = Date.now(), tot = 0, d0 = Math.floor((t + RY) / 86400000);
+    for (var d = d0; d * 86400000 - RY <= now; d++) { if (new Date(d * 86400000).getUTCDay() === 5) continue; var a = d * 86400000 - RY + WORK_H[0] * 3600000, b = d * 86400000 - RY + WORK_H[1] * 3600000, lo = Math.max(a, t), hi = Math.min(b, now); if (hi > lo) tot += hi - lo; }
+    return tot / 60000;
+  }
   function ageMin(s) { var t = new Date(String(s || '').replace(' ', 'T')).getTime(); return isNaN(t) ? null : (Date.now() - t) / 60000; }
   function calcAlerts() {
+    var ageMin = ageWork, hr = riyadhHour(Date.now()); if (hr < WORK_H[0] || hr >= WORK_H[1] || new Date(Date.now() + RY).getUTCDay() === 5) return [];
     var td = ofIso(new Date()), out = [];
     all.forEach(function (o) {
       if (o.postponed) return;
       var fut = o.pdate && o.pdate > td, m;
       if (o.status === 'new' && !o.rep && !fut) { m = ageMin(o.date); if (m !== null && m >= ALERT_MIN.unassigned) out.push({ id: o.id, k: 'u', m: m, t: 'طلب ' + o.id + ': بدون فني منذ ' + Math.floor(m) + ' دقيقة' }); }
       else if (o.status === 'new' && o.rep && !fut) { m = ageMin(o.upd || o.date); if (m !== null && m >= ALERT_MIN.notStarted) out.push({ id: o.id, k: 'n', m: m, t: 'طلب ' + o.id + ': معيّن إلى ' + o.rep + ' ولم يبدأ منذ ' + Math.floor(m) + ' دقيقة' }); }
+      else if (o.status === 'inprogress' && o.rep && !fut) { m = ageMin(o.ipAt || o.upd || o.date); if (m !== null && m >= ALERT_MIN.ipNotStarted) out.push({ id: o.id, k: 'i', m: m, t: 'طلب ' + o.id + ': معيّن إلى ' + o.rep + ' ولم يبدأ منذ ' + Math.floor(m) + ' دقيقة' }); }
+      else if (o.status === 'arrived') { m = ageMin(o.arAt || o.upd || o.date); if (m !== null && m >= ALERT_MIN.arrived) out.push({ id: o.id, k: 'a', m: m, t: 'طلب ' + o.id + ': الفني ' + (o.rep || '') + ' وصل ولم يضغط تم التقدير منذ ' + Math.floor(m) + ' دقيقة' }); }
       else if (o.status === 'enroute') { m = ageMin(o.enAt); if (m !== null && m >= ALERT_MIN.enroute) out.push({ id: o.id, k: 'e', m: m, t: 'طلب ' + o.id + ': الفني ' + (o.rep || '') + ' في الطريق منذ ' + Math.floor(m) + ' دقيقة' }); }
     });
     out.sort(function (a, b) { return b.m - a.m; });
