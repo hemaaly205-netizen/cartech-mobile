@@ -4472,8 +4472,10 @@ function renderCenter(top) {
   function partSlots() {
     var nowD = new Date();
     var todayIso = nowD.getFullYear() + '-' + ('0' + (nowD.getMonth() + 1)).slice(-2) + '-' + ('0' + nowD.getDate()).slice(-2);
+    var fri = new Date(String(cst.day) + 'T12:00:00Z').getUTCDay() === 5;
     return cst.slots.filter(function (s) {
       if (Number(cst.counts[s] || 0) >= 20) return false;
+      if (fri && (s < '14:00' || s > '21:30')) return false;
       if (cst.day === todayIso) {
         var p = s.split(':');
         var slotMins = Number(p[0]) * 60 + Number(p[1]);
