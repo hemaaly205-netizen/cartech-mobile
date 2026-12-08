@@ -144,6 +144,7 @@
     diagShow();
     var o = String(e.origin || '');
     if (o !== 'https://script.google.com' && o.indexOf('script.googleusercontent.com') < 0) return;
+    window.__ctcAlive = true; window.__ctcReady = true; ld.classList.remove('show');
     if (e.data.__ctc === 'ready') { window.__ctcReady = true; ld.classList.remove('show'); return; }
     if (e.data.__ctc === 'save') {
       (function (run) { if (window.__mem) run(JSON.parse(JSON.stringify(window.__mem))); else readAny(run); })(function (cur) {
@@ -175,11 +176,30 @@
       try { target += '&ws=' + btoa(unescape(encodeURIComponent(JSON.stringify({ staff: st })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) {}
       window.__mem = JSON.parse(JSON.stringify(saved)); saveAll(JSON.stringify(saved));
     }
-    fr.src = target;
     document.getElementById('direct').href = target;
     fr.style.display = 'block';
-    fr.addEventListener('load', function () { window.__ctcReady = true; ld.classList.remove('show'); });
-    setTimeout(function () { if (!window.__ctcReady) ld.classList.add('slow'); }, 12000);
+    // Several Google accounts signed in can break the /exec link ("unable to open the file").
+    // The page inside the frame reports back when it is alive; if not, retry with a pinned account.
+    var cands = [target];
+    ['0', '1', '2', '3'].forEach(function (n) { cands.push(target.replace('?page=app', '?authuser=' + n + '&page=app')); });
+    var ci = 0, giveUp = false;
+    function openCand() {
+      if (window.__ctcAlive) return;
+      if (ci >= cands.length) {
+        giveUp = true; ld.classList.add('slow');
+        var m = ld.querySelector('div:last-of-type');
+        var msg = document.getElementById('multiMsg');
+        if (!msg) { msg = document.createElement('div'); msg.id = 'multiMsg'; msg.style.cssText = 'max-width:300px;text-align:center;line-height:1.7;font-size:14px'; msg.textContent = 'تعذّر الفتح لأن أكثر من حساب Google مسجّل في هذا المتصفح. افتح الرابط في نافذة خاصة (Incognito) أو سجّل الخروج من الحسابات الأخرى.'; ld.appendChild(msg); }
+        return;
+      }
+      fr.src = cands[ci];
+      document.getElementById('direct').href = cands[ci];
+      ci++;
+      setTimeout(function () { if (!window.__ctcAlive && !giveUp) openCand(); }, ci === 1 ? 15000 : 10000);
+    }
+    openCand();
+    fr.addEventListener('load', function () { if (window.__ctcAlive) ld.classList.remove('show'); });
+    setTimeout(function () { if (!window.__ctcAlive) ld.classList.add('slow'); }, 12000);
   });
 
   // ---- PWA install UX ----
