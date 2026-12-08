@@ -3004,20 +3004,117 @@ function renderOps(mode) {
   var dateBar = h('div', { class: 'fp-datebar' });
   function dayOf(s) { return String(s || '').replace('T', ' ').slice(0, 10); }
   function inDate(o) { if (dateVal === 'all') return true; return dayOf(dateKind === 'done' ? o.doneDate : o.date) === dateVal; }
+  var ofShown = [];
+  var ofToday = new Date(); function ofIso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  var OF = { date_field: 'created', from: '', to: '', service: '', status: '', rep: '', city: '', district: '', q: '', actor: '' };
+  var ofFields = [
+    { k: 'date_field', l: 'نوع التاريخ', t: 'sel', def: 'created', o: [['created', 'تاريخ الطلب'], ['done', 'تاريخ التقدير']] },
+    { k: 'from', l: 'من تاريخ', t: 'date' },
+    { k: 'to', l: 'إلى تاريخ', t: 'date' },
+    { k: 'service', l: 'نوع الخدمة', t: 'sel', o: [[services[0].name, 'الخدمة العادية'], [services[1].name, 'الخدمة المميزة'], [services[2].name, 'الخدمة الموحدة']] },
+    { k: 'status', l: 'حالة الطلب', t: 'sel', o: [['new', statusText['new']], ['inprogress', statusText.inprogress], ['enroute', statusText.enroute], ['arrived', statusText.arrived], ['done', statusText.done], ['damage', statusText.damage], ['canceled', statusText.canceled]] },
+    { k: 'rep', l: 'فني التقدير', t: 'sel', dyn: 'rep' },
+    { k: 'city', l: 'المدينة', t: 'sel', dyn: 'city' },
+    { k: 'district', l: 'الحي', t: 'text', ph: 'جزء من اسم الحي' },
+    { k: 'q', l: 'رقم الطلب / رقم الحادث / الجوال', t: 'text', ph: 'اكتب الرقم' }
+  ];
+  if (can('audit_filter')) ofFields.push({ k: 'actor', l: 'الموظف', t: 'sel', dyn: 'actor' });
+  var ofConds = [];
+  var ofA = { F: JSON.parse(JSON.stringify(OF)), conds: [] };
+  var ofOverlay = null;
+  function ofDef(k) { for (var i = 0; i < ofFields.length; i++) if (ofFields[i].k === k) return ofFields[i]; return null; }
+  function ofUniq(fn) { var s = {}, a = []; all.forEach(function (o) { var v = fn(o); if (v && !s[v]) { s[v] = 1; a.push(v); } }); a.sort(); return a; }
+  function ofOpts(f) {
+    if (f.dyn === 'rep') return ofUniq(function (o) { return o.rep; }).map(function (n) { return [n, n]; });
+    if (f.dyn === 'city') return ofUniq(function (o) { return o.city; }).map(function (n) { return [n, n]; });
+    if (f.dyn === 'actor') return [].slice.call(actorSel.options).filter(function (x) { return x.value !== 'all'; }).map(function (x) { return [x.value, x.textContent]; });
+    return f.o || [];
+  }
+  function ofLabel(f, v) { if (f.t === 'sel') { var os = ofOpts(f); for (var i = 0; i < os.length; i++) if (os[i][0] === v) return os[i][1]; } return v; }
+  function ofReset(k) { var f = ofDef(k); OF[k] = f && f.def ? f.def : ''; }
+  function ofAdd(k) { if (ofConds.indexOf(k) < 0) ofConds.push(k); }
+  function ofClose() { if (ofOverlay && ofOverlay.parentNode) ofOverlay.parentNode.removeChild(ofOverlay); ofOverlay = null; }
+  function ofSave() {
+    ofA = { F: JSON.parse(JSON.stringify(OF)), conds: ofConds.slice() }; ofClose();
+    actorFilter = ofA.F.actor || 'all'; actorIds = null;
+    if (actorFilter === 'all') { draw(); return; }
+    cnt.textContent = 'جاري التحميل...';
+    call('audit_filter', { actor: actorFilter }).then(function (r) {
+      if (r.ok) { actorIds = r.ids || {}; } else { actorFilter = 'all'; ofA.F.actor = ''; }
+      draw();
+    });
+  }
+  function ofOpen() { OF = JSON.parse(JSON.stringify(ofA.F)); ofConds = ofA.conds.slice(); ofDraw(); }
+  function ofPred(o) {
+    var f = ofA.F, d = dayOf(f.date_field === 'done' ? o.doneDate : o.date);
+    if (f.from && (!d || d < f.from)) return false;
+    if (f.to && (!d || d > f.to)) return false;
+    if (f.service && o.service !== f.service) return false;
+    if (f.status && o.status !== f.status) return false;
+    if (f.rep && o.rep !== f.rep) return false;
+    if (f.city && o.city !== f.city) return false;
+    if (f.district && String(o.district || '').indexOf(f.district) < 0) return false;
+    if (f.q) { var q = f.q.toLowerCase().replace(/\s+/g, ''); if ((String(o.id) + ' ' + String(o.incident || '') + ' ' + String(o.phone || '')).toLowerCase().indexOf(q) < 0) return false; }
+    return true;
+  }
+  function ofRow(idx) {
+    var k = ofConds[idx], f = ofDef(k), narrow = window.innerWidth < 560;
+    var fs = h('select', { class: 'fp-input', 'data-testid': 'of-field-' + idx, onchange: function (e) { var nk = e.target.value; ofReset(k); ofConds[idx] = nk; ofDraw(); } },
+      ofFields.map(function (x) { var used = ofConds.indexOf(x.k) >= 0 && x.k !== k; return h('option', { value: x.k, disabled: used ? true : false }, x.l); }));
+    fs.value = k;
+    var op = h('span', { style: 'flex:0 0 auto;padding:8px 12px;border-radius:8px;background:#eef3f2;color:#0b4f46;font-weight:600;white-space:nowrap' }, f.t === 'text' ? 'يحتوي' : 'هو');
+    var val;
+    if (f.t === 'sel') {
+      var os = [h('option', { value: '' }, '...')].concat(ofOpts(f).map(function (o) { return h('option', { value: o[0] }, o[1]); }));
+      val = h('select', { class: 'fp-input', 'data-testid': 'of-val-' + k, onchange: function (e) { OF[k] = e.target.value; } }, os);
+      val.value = OF[k] || '';
+    } else {
+      val = h('input', { class: 'fp-input', type: f.t === 'date' ? 'date' : 'text', value: OF[k] || '', placeholder: f.ph || '', 'data-testid': 'of-val-' + k, dir: f.t === 'date' ? 'ltr' : 'rtl',
+        oninput: function (e) { OF[k] = e.target.value; }, onchange: function (e) { OF[k] = e.target.value; },
+        onkeydown: function (e) { if (e.key === 'Enter') { OF[k] = e.target.value; ofSave(); } } });
+    }
+    var rm = h('button', { type: 'button', class: 'fp-btn', 'aria-label': 'حذف الفلتر', 'data-testid': 'of-del-' + idx, onclick: function () { ofReset(k); ofConds.splice(idx, 1); ofDraw(); } }, '✕');
+    fs.style.cssText = 'flex:1 1 ' + (narrow ? 'auto' : '200px') + ';min-width:0;width:auto;margin:0'; val.style.cssText = 'flex:1 1 ' + (narrow ? 'auto' : '220px') + ';min-width:0;width:auto;margin:0'; rm.style.cssText = 'flex:0 0 auto;padding:6px 12px;min-width:0;width:auto;margin:0';
+    if (narrow) return h('div', { style: 'margin:8px 0;padding:8px;border:1px solid #dfe6e4;border-radius:12px;background:#fff' },
+      h('div', { style: 'display:flex;gap:8px;align-items:center' }, fs, rm),
+      h('div', { style: 'display:flex;gap:8px;align-items:center;margin-top:8px' }, op, val));
+    return h('div', { style: 'display:flex;gap:8px;align-items:center;margin:8px 0;padding:8px;border:1px solid #dfe6e4;border-radius:12px;background:#fff' }, fs, op, val, rm);
+  }
+  function ofDraw() {
+    ofClose();
+    var quick = h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin:8px 0' },
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { OF.from = OF.to = ofIso(new Date()); ofAdd('from'); ofAdd('to'); ofDraw(); } }, 'اليوم'),
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { var d = new Date(); d.setDate(d.getDate() - 6); OF.from = ofIso(d); OF.to = ofIso(new Date()); ofAdd('from'); ofAdd('to'); ofDraw(); } }, 'آخر 7 أيام'),
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { var d = new Date(); OF.from = ofIso(new Date(d.getFullYear(), d.getMonth(), 1)); OF.to = ofIso(d); ofAdd('from'); ofAdd('to'); ofDraw(); } }, 'هذا الشهر'),
+      h('button', { type: 'button', class: 'fp-btn', onclick: function () { OF.from = ''; OF.to = ''; ofDraw(); } }, 'كل التواريخ'));
+    var rows = ofConds.map(function (k, i) { return ofRow(i); });
+    var free = ofFields.filter(function (x) { return ofConds.indexOf(x.k) < 0; });
+    var addBtn = h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'of-add', disabled: free.length ? false : true, style: 'display:block;width:100%;margin:8px 0;border-style:dashed', onclick: function () { if (free.length) { ofConds.push(free[0].k); ofDraw(); } } }, '+ إضافة فلتر');
+    var box = h('div', { role: 'dialog', 'aria-modal': 'true', 'data-testid': 'of-dialog', style: 'background:#fff;border-radius:14px;width:100%;max-width:720px;box-shadow:0 10px 40px rgba(0,0,0,.3);overflow:hidden' },
+      h('div', { style: 'padding:14px 16px 4px' }, h('b', { style: 'font-size:18px' }, 'الفلتر'), h('div', { style: 'color:#0b57d0;margin-top:4px' }, 'الطلبات التي تطابق جميع الشروط التالية'), quick, rows, addBtn),
+      h('div', { style: 'display:flex;gap:10px;justify-content:space-between;padding:12px 16px;border-top:1px solid #dfe6e4;background:#fafafa' },
+        h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'of-save', style: 'min-width:110px', onclick: ofSave }, 'حفظ'),
+        h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'of-cancel', style: 'min-width:110px', onclick: ofClose }, 'إلغاء')));
+    ofOverlay = h('div', { dir: 'rtl', style: 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:4vh 8px;overflow:auto;box-sizing:border-box', onclick: function (e) { if (e.target === ofOverlay) ofClose(); } }, box);
+    document.body.appendChild(ofOverlay);
+  }
+  function ofExport() {
+    var head = ['رقم الطلب', 'رقم الحادث', 'الجوال', 'تاريخ الطلب', 'تاريخ التقدير', 'المدينة', 'الحي', 'الخدمة', 'حالة الطلب', 'فني التقدير'];
+    var svcAr = {}; svcAr[services[0].name] = 'الخدمة العادية'; svcAr[services[1].name] = 'الخدمة المميزة'; svcAr[services[2].name] = 'الخدمة الموحدة';
+    var rows = [head].concat(ofShown.map(function (o) { return [String(o.id), String(o.incident || ''), String(o.phone || ''), String(o.date || '').replace('T', ' ').slice(0, 16), String(o.doneDate || '').replace('T', ' ').slice(0, 16), String(o.city || ''), String(o.district || ''), svcAr[o.service] || String(o.service || ''), statusText[o.status] || String(o.status || ''), String(o.rep || '')]; }));
+    rows.push([]); rows.push(['عدد الطلبات: ' + ofShown.length]);
+    var blob; try { blob = finXlsx([{ name: 'الطلبات', rows: rows }]); } catch (e) { clear(errEl); errEl.appendChild(h('div', { class: 'fp-error', role: 'alert' }, 'تعذر إنشاء الملف: ' + e)); return; }
+    var url = URL.createObjectURL(blob), a = h('a', { href: url, download: 'الطلبات-' + ofIso(new Date()) + '.xlsx' });
+    document.body.appendChild(a); a.click(); setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 4000);
+  }
   function drawDateBar() {
     clear(dateBar);
-    var kindSel = h('select', { class: 'fp-input fp-dsel', 'aria-label': 'نوع التاريخ', onchange: function (e) { dateKind = e.target.value; dateVal = 'all'; draw(); } },
-      h('option', { value: 'created' }, 'حسب تاريخ الطلب'), h('option', { value: 'done' }, 'حسب تاريخ التقدير'));
-    kindSel.value = dateKind;
-    var seenD = {}, days = [];
-    all.forEach(function (o) { var d = dayOf(dateKind === 'done' ? o.doneDate : o.date); if (d.length === 10 && !seenD[d]) { seenD[d] = 1; days.push(d); } });
-    days.sort(); days.reverse();
-    if (dateVal !== 'all' && days.indexOf(dateVal) < 0) dateVal = 'all';
-    var dateSel = h('select', { class: 'fp-input fp-dsel', 'aria-label': 'اختر التاريخ', onchange: function (e) { dateVal = e.target.value; draw(); } },
-      [h('option', { value: 'all' }, 'كل التواريخ')].concat(days.map(function (d) { return h('option', { value: d }, ltr(d)); })));
-    dateSel.value = dateVal;
-    dateBar.appendChild(kindSel); dateBar.appendChild(dateSel);
-    var ds = all.filter(inDate);
+    var chips = ofA.conds.map(function (k) { var f = ofDef(k), v = ofA.F[k]; if (!f || !v) return null; return h('span', { style: 'padding:4px 10px;border-radius:999px;background:#eef3f2;color:#0b4f46;font-size:13px;white-space:nowrap' }, f.l + ' ' + (f.t === 'text' ? 'يحتوي' : 'هو') + ' ' + ofLabel(f, v)); }).filter(Boolean);
+    dateBar.appendChild(h('div', { class: 'fp-card', style: 'display:block;width:100%;box-sizing:border-box' },
+      h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%' },
+        h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'of-open', onclick: ofOpen }, '⚙ الفلتر (' + chips.length + ')'),
+        h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'of-xlsx', onclick: ofExport }, '⬇ تحميل Excel')),
+      chips.length ? h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px' }, chips) : null));
   }
   var opsPage = 1, opsSig = '', PAGE = 10;
   var qText = '', svcFilter = 'all';
@@ -3058,13 +3155,14 @@ function renderOps(mode) {
     var chips = [['all','الكل',all.length],['new',statusText['new'],c('new')],['inprogress',statusText.inprogress,c('inprogress')],['enroute',statusText.enroute,c('enroute')],['arrived',statusText.arrived,c('arrived')],['done',statusText.done,c('done')],['damage',statusText.damage,c('damage')],['canceled',statusText.canceled,c('canceled')],['unpaid','غير مدفوع',all.filter(function (o) { return o.status !== 'canceled' && o.payStatus !== 'paid'; }).length]];
     drawStats(); drawDateBar(); clear(chipsEl);
     chips.forEach(function (x) { chipsEl.appendChild(h('button', { type: 'button', class: 'fp-chip' + (filter === x[0] ? ' is-on' : ''), 'aria-pressed': String(filter === x[0]), onclick: function () { filter = x[0]; draw(); } }, h('b', null, x[2]), h('span', null, x[1]))); });
-    var shown = (filter === 'all' ? all : filter === 'unpaid' ? all.filter(function (o) { return o.status !== 'canceled' && o.payStatus !== 'paid'; }) : all.filter(function (o) { return o.status === filter; })).filter(inDate).filter(inFind).filter(inActor).filter(inDist);
+    var shown = (filter === 'all' ? all : filter === 'unpaid' ? all.filter(function (o) { return o.status !== 'canceled' && o.payStatus !== 'paid'; }) : all.filter(function (o) { return o.status === filter; })).filter(ofPred).filter(inActor);
+    ofShown = shown;
     var dk = all.map(function (o) { return o.district || ''; }).filter(Boolean).sort().filter(function (v, i2, a) { return a.indexOf(v) === i2; });
     var dsig = dk.join('|'); if (dsig !== distSel._sig) { distSel._sig = dsig; clear(distSel); distSel.appendChild(h('option', { value: 'all' }, P('كل الأحياء', 'All districts'))); dk.forEach(function (n) { distSel.appendChild(h('option', { value: n }, n)); }); if (dk.indexOf(distFilter) < 0) distFilter = 'all'; distSel.value = distFilter; }
     cnt.textContent = 'المعروض: ' + shown.length + ' من ' + all.length;
     clear(list);
     if (!shown.length) list.appendChild(h('div', { class: 'fp-empty' }, 'لا توجد طلبات بهذه الحالة'));
-    var sig = filter + '|' + dateKind + '|' + dateVal + '|' + qText + '|' + svcFilter + '|' + actorFilter + '|' + distFilter; if (sig !== opsSig) { opsSig = sig; opsPage = 1; }
+    var sig = filter + '|' + dateKind + '|' + dateVal + '|' + qText + '|' + svcFilter + '|' + actorFilter + '|' + distFilter + '|' + JSON.stringify(ofA.F); if (sig !== opsSig) { opsSig = sig; opsPage = 1; }
     var pages = Math.max(1, Math.ceil(shown.length / PAGE));
     if (pendingScroll) { for (var si = 0; si < shown.length; si++) if (shown[si].id === pendingScroll) { opsPage = Math.floor(si / PAGE) + 1; break; } }
     if (opsPage > pages) opsPage = pages;
@@ -3169,7 +3267,7 @@ function renderOps(mode) {
   }
   if (mode === 'archive') { arcBox.open = true; shell([logos('fp-toplogos', function () { if (tab === 'admin') adminView = 'ops'; else opsView = 'ops'; render(); }), bar('الأرشيف', sectDrawer('archive')), userbar(null), h('div', { class: 'fp-body fp-orders' }, arcAdminBox(), arcBox)]); return; }
   var ntf = notifier(function (o) { return o.status === 'new'; }, function (o) { setView('orders'); filter = 'new'; draw(); if (!scrollToOrder(o.id)) { pendingScroll = o.id; load(); } }, function (n) { return n === 1 ? 'وصل طلب جديد' : 'وصل ' + n + ' طلبات جديدة'; });
-  [arcBox, dateBar, findBar, chipsEl, cnt, errEl, list].forEach(function (x) { ordersWrap.appendChild(x); }); setView(mode === 'analysis' ? 'analysis' : mode === 'reps' ? 'reps' : can('orders') ? 'orders' : 'bookings');
+  [arcBox, dateBar, chipsEl, cnt, errEl, list].forEach(function (x) { ordersWrap.appendChild(x); }); setView(mode === 'analysis' ? 'analysis' : mode === 'reps' ? 'reps' : can('orders') ? 'orders' : 'bookings');
   shell([logos('fp-toplogos', mode !== 'ops' ? function () { if (tab === 'admin') adminView = 'ops'; else opsView = 'ops'; render(); } : null), bar(mode === 'analysis' ? 'التحليل اليومي' : mode === 'reps' ? 'فنيو التقدير' : 'إدارة العمليات', sectDrawer(mode)), userbar(load, ntf.el), mode === 'ops' ? locBox : null, mode === 'ops' ? opsVid() : null, mode === 'ops' ? seg : null, h('div', { class: 'fp-body fp-orders' }, statsEl, anaEl, ordersWrap, bkWrap, repsWrap), msg]);
   function loadReps() {
     call('list_users').then(function (r) {
