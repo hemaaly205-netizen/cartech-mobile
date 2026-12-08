@@ -143,7 +143,7 @@
     try { diag.org = String(e.origin || '-').replace('https://', '').split('.').slice(-3).join('.'); } catch (x) {}
     diagShow();
     var o = String(e.origin || '');
-    if (o !== 'https://script.google.com' && o.indexOf('script.googleusercontent.com') < 0) return;
+    if (o !== 'https://script.google.com' && o !== 'https://hemaaly205-netizen.github.io' && o.indexOf('script.googleusercontent.com') < 0) return;
     window.__ctcAlive = true; window.__ctcReady = true; ld.classList.remove('show');
     if (e.data.__ctc === 'ready') { window.__ctcReady = true; ld.classList.remove('show'); return; }
     if (e.data.__ctc === 'save') {
@@ -180,7 +180,8 @@
     fr.style.display = 'block';
     // Several Google accounts signed in can break the /exec link ("unable to open the file").
     // The page inside the frame reports back when it is alive; if not, retry with a pinned account.
-    var cands = [target];
+    var cands = [target.replace(EXEC_, 'app.html')];
+    cands.push(target);
     ['0', '1', '2', '3'].forEach(function (n) { cands.push(target.replace('?page=app', '?authuser=' + n + '&page=app')); });
     var ci = 0, giveUp = false;
     function openCand() {
