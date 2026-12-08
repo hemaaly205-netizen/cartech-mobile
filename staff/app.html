@@ -1475,7 +1475,7 @@ function call(action, data) {
   var payload = Object.assign({ action: action, token: (session && session.token) || '' }, data || {});
   if (['list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
   return new Promise(function (res0) {
-    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) __ordCache = { t: payload.token, orders: r.orders }; res0(r); };
+    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: r.orders }; sset('ctc_oc', __ordCache); } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: r.orders }; sset('ctc_oc', __ordCache); } res0(r); };
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(function (r) { res(r || { ok: false, error: 'empty' }); })
         .withFailureHandler(function (e) { res({ ok: false, error: 'network', detail: String((e && e.message) || e) }); })
@@ -2340,6 +2340,7 @@ function orderCard(o, extra, compact) {
   return o.showPP ? opsWrap(__c, o) : __c;
 }
 function loadOrders(cb, done) {
+  if (!__ordCache) { var oc0 = sget('ctc_oc'); if (oc0 && oc0.t && oc0.orders) __ordCache = oc0; }
   var c = __ordCache && __ordCache.t === ((session && session.token) || '') ? __ordCache.orders : null;
   if (c) done('', c.map(toOrder).sort(function (a, b) { return b.date.localeCompare(a.date); }));
   call('list_orders').then(function (r) {
@@ -2520,7 +2521,7 @@ function startBeat() {
   setInterval(function () { if (!document.hidden) ping('on'); }, 60000);
   document.addEventListener('visibilitychange', function () { ping(document.hidden ? 'off' : 'on'); });
   window.addEventListener('pagehide', function () { ping('off'); });
-  ping('on');
+  setTimeout(function () { ping('on'); }, 6000);
 }
 function renderRep() {
   startBeat();
