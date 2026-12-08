@@ -2709,6 +2709,47 @@ function renderOps(mode) {
     arcBox.appendChild(h('summary', null, '🗄️ ' + P('بحث في الأرشيف (الطلبات المنتهية القديمة)', 'Archive search (old finished orders)')));
     arcBox.appendChild(h('div', { class: 'ra-arcrow' }, inp, go)); arcBox.appendChild(res);
   })();
+  function purgeBox(say) {
+    var box = h('div', { class: 'ra-arcadm', 'data-testid': 'purge-box' }), sel = { reg: true, letter: true, dmg: true, bad: false }, st = null, step = 0, autoAsk = false, busy = false;
+    function load() { call('purge_status').then(function (r) { st = r && r.ok ? r : null; draw(); }); }
+    function chosen() { return ['reg', 'letter', 'dmg', 'bad'].filter(function (k) { return sel[k]; }); }
+    function btn(txt, cls, tid, fn) { var b = h('button', { type: 'button', class: cls, 'data-testid': tid }, txt); b.onclick = fn; return b; }
+    function draw() {
+      clear(box); box.appendChild(h('h4', null, '🧹 حذف الصور والطلبات (نهائي)'));
+      if (!st) { box.appendChild(h('div', { class: 'ra-note' }, 'جاري التحميل...')); return; }
+      box.appendChild(h('div', { class: 'ra-note', 'data-testid': 'purge-auto-state' }, 'الحذف التلقائي: ' + (st.auto ? 'مفعّل' : 'غير مفعّل') + '. صور المنتهية (تم التقدير) تُحذف بعد ٢٠ يوماً من تاريخ الطلب، والملغي ويوجد ضرر يُحذف كاملاً بعد ١٠ أيام (يبقى عدّه فقط في التحليل).'));
+      var ar = h('div', { class: 'fp-actions' });
+      if (!st.auto) {
+        ar.appendChild(btn(autoAsk ? 'تأكيد: تفعيل الحذف التلقائي (نهائي)' : 'تفعيل الحذف التلقائي', 'fp-btn fp-main', 'purge-auto-on', function () {
+          if (!autoAsk) { autoAsk = true; draw(); return; }
+          call('purge_auto', { on: 1 }).then(function () { autoAsk = false; load(); });
+        }));
+        if (st.pending) ar.appendChild(h('span', { class: 'ra-note', 'data-testid': 'purge-pending' }, ' جاهز للحذف عند التفعيل: ' + st.pending.bad + ' طلب ملغي/ضرر و' + st.pending.photos + ' صورة.'));
+      } else ar.appendChild(btn('إيقاف الحذف التلقائي', 'fp-btn', 'purge-auto-off', function () { call('purge_auto', { on: 0 }).then(load); }));
+      box.appendChild(ar);
+      var defs = [['reg', 'صور الاستمارة (' + st.cnt.reg + ')'], ['letter', 'صور الخطاب (' + st.cnt.letter + ')'], ['dmg', 'صور الضرر (' + st.cnt.dmg + ')'], ['bad', 'الطلبات الملغية ويوجد ضرر، حذف الطلب كاملاً (' + st.bad_n + ' طلب)']];
+      var cb = h('div', { class: 'fp-cities' });
+      defs.forEach(function (d) {
+        var inp = h('input', { type: 'checkbox', 'data-testid': 'purge-k-' + d[0] }); inp.checked = !!sel[d[0]];
+        inp.onchange = function () { sel[d[0]] = inp.checked; step = 0; draw(); };
+        var lb = h('label', null); lb.appendChild(inp); lb.appendChild(document.createTextNode(' ' + d[1])); cb.appendChild(lb);
+      });
+      box.appendChild(cb);
+      var p = 0, o = 0; ['reg', 'letter', 'dmg'].forEach(function (k) { if (sel[k]) p += st.cnt[k]; }); if (sel.bad) { o = st.bad_n; p += st.cnt.bad_photos; }
+      box.appendChild(h('div', { class: 'ra-note', 'data-testid': 'purge-total' }, 'سيُحذف الآن: ' + o + ' طلب و' + p + ' قطعة صورة (من طلبات مضى عليها ٢٠ يوماً، أو ١٠ للملغي والضرر)'));
+      var go = btn(step ? 'تأكيد الحذف النهائي، لا رجوع' : 'حذف المحدد', 'fp-btn fp-danger', 'purge-go', function () {
+        if (!step) { step = 1; draw(); return; }
+        busy = true; say('جاري الحذف...', false); draw();
+        call('purge_run', { kinds: chosen(), confirm: 1 }).then(function (r) { busy = false; step = 0; say(r && r.ok ? 'تم الحذف: ' + (r.bad_deleted || 0) + ' طلب، ' + (r.photo_rows || 0) + ' صورة' : 'تعذر الحذف', !(r && r.ok)); load(); });
+      });
+      go.disabled = busy || !chosen().length || (p + o === 0);
+      var br = h('div', { class: 'fp-actions' }); br.appendChild(go);
+      if (step) br.appendChild(btn('إلغاء', 'fp-btn', 'purge-cancel', function () { step = 0; draw(); }));
+      box.appendChild(br);
+      if (st.last) box.appendChild(h('div', { class: 'ra-note' }, 'آخر حذف: ' + String(st.last.t || '').replace('T', ' ').slice(0, 16) + ' (' + st.last.bad + ' طلب، ' + st.last.photos + ' صورة)'));
+    }
+    load(); return box;
+  }
   function arcAdminBox() {
     var box = h('div', { class: 'ra-arcadm', 'data-testid': 'arc-admin' }), body = h('div'), msgEl = h('div', { class: 'ra-note' }), confirmN = 0;
     box.appendChild(h('h4', null, '🗄️ ' + P('الأرشفة (للمدير)', 'Archive (admin)'))); box.appendChild(body); box.appendChild(msgEl);
@@ -2730,7 +2771,7 @@ function renderOps(mode) {
           call('archive_run', {}).then(function (x) { rn.disabled = false; asked = false; rn.textContent = P('تشغيل الأرشفة الآن', 'Run archive now'); say(x && x.ok ? P('تم نقل ', 'Moved ') + (x.orders || 0) + P(' طلب و', ' orders and ') + (x.audit || 0) + P(' سطر سجل. المتبقي: ', ' log rows. Left: ') + (x.left || 0) : 'تعذر التشغيل: ' + (x && x.error || ''), !(x && x.ok)); load(); });
         };
         var st = h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'arc-selftest', onclick: function () { st.disabled = true; say('...', false); call('archive_selftest').then(function (x) { st.disabled = false; say(x && x.ok && x.ok !== undefined && (x.first || x.again) ? (x.ok ? P('الفحص الذاتي: ناجح (نسخ + تحقق + حذف على صفحات مؤقتة، ولم تُمس بياناتك)', 'Self-test passed (temporary sheets only)') : P('الفحص الذاتي: فشل', 'Self-test FAILED')) : 'تعذر الفحص: ' + (x && x.error || ''), !(x && x.ok)); }); } }, P('فحص النظام', 'Self-test'));
-        if (session && session.user && session.user.role === 'admin') body.appendChild(h('div', { class: 'fp-actions' }, pv, rn, st)), body.appendChild(archAdminTools(say, load));
+        if (session && session.user && session.user.role === 'admin') body.appendChild(h('div', { class: 'fp-actions' }, pv, rn, st)), body.appendChild(archAdminTools(say, load)), body.appendChild(purgeBox(say));
       });
     }
     load(); return box;
@@ -3360,9 +3401,33 @@ function renderAdmin() {
         h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'perm-save-' + u.phone, onclick: function () { save(cur.slice(), 'تم حفظ صلاحيات ' + u.name); } }, 'حفظ الصلاحيات'),
         h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'perm-def-' + u.phone, onclick: function () { save([], 'تمت إعادة صلاحيات ' + u.name + ' للافتراضي'); } }, 'إرجاع الافتراضي')));
   }
+  var stg = null, stgBusy = false, stgErr = '';
+  function fmtN(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function fmtG(n) { if (n == null) return 'غير متاح'; var g = n / 1073741824; return g.toFixed(g < 0.01 ? 4 : 2) + ' جيجا'; }
+  function fmtB(n) { if (n == null) return 'غير متاح'; if (n >= 1048576) return (n / 1048576).toFixed(2) + ' ميغابايت'; return (n / 1024).toFixed(1) + ' كيلوبايت'; }
+  function loadStg(fresh) { if (stgBusy) return; stgBusy = true; stgErr = ''; draw(); call('storage_stats', fresh ? { fresh: 1 } : {}).then(function (r) { stgBusy = false; if (r && r.ok) stg = r; else stgErr = (r && r.error === 'network') ? 'تعذر الاتصال' : 'تعذر قياس المساحة'; draw(); }); }
+  function storageCard() {
+    var c = h('div', { class: 'fp-card', 'data-testid': 'storage-card' });
+    if (!stg && !stgBusy && !stgErr) { setTimeout(function () { loadStg(false); }, 0); }
+    var pct = stg ? Math.min(100, stg.cells * 100 / stg.limit) : 0;
+    var head = h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px' },
+      h('b', null, 'مساحة البيانات'),
+      stg ? h('span', { style: 'font-size:13px;white-space:nowrap', 'data-testid': 'storage-cells' }, 'المستهلك ' + pct.toFixed(2) + '% | المتبقي ' + (100 - pct).toFixed(2) + '%') : h('span', { class: 'fp-hint' }, stgBusy ? 'جاري القياس...' : ''),
+      h('button', { type: 'button', class: 'fp-btn', style: 'width:auto;flex:none;padding:2px 12px;min-height:30px', 'data-testid': 'storage-refresh', 'aria-label': 'تحديث القياس', disabled: stgBusy, onclick: function () { loadStg(true); } }, '↻'));
+    c.appendChild(head);
+    if (stgErr) c.appendChild(h('div', { class: 'fp-error', role: 'status' }, stgErr));
+    if (stg) {
+      c.appendChild(h('div', { style: 'background:#e3e8e6;border-radius:6px;height:12px;overflow:hidden;margin:8px 0 6px' }, h('div', { 'data-testid': 'storage-bar', style: 'height:12px;width:' + Math.max(1, pct) + '%;background:' + (pct > 80 ? '#c0392b' : pct > 50 ? '#e67e22' : '#04604f') })));
+      var hs = stg.hist || [], gr = '';
+      if (hs.length > 1) { var f0 = hs[0], l0 = hs[hs.length - 1], dp = (l0.cells - f0.cells) * 100 / stg.limit; gr = ' | النمو ' + (dp >= 0 ? '+' : '') + dp.toFixed(2) + '%'; }
+      c.appendChild(h('small', { class: 'fp-hint', 'data-testid': 'storage-data' }, 'البيانات ' + fmtG(stg.bytes) + ' | البرنامج ' + fmtG(stg.app_bytes) + gr + ' | الحد ١٠ مليون خلية'));
+    }
+    return c;
+  }
   function draw() {
     clear(body);
     body.appendChild(h('div', { class: 'fp-count' }, 'المستخدمون: ' + users.length));
+    if (session.user.role === 'admin') body.appendChild(storageCard());
     users.forEach(function (u) {
       var open = openPhone === u.phone;
       var card = h('div', { class: 'fp-card' + (u.active ? '' : ' fp-off'), 'data-testid': 'user-' + u.phone },
