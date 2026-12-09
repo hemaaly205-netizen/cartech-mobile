@@ -3094,17 +3094,22 @@ function renderOps(mode) {
     return tot / 60000;
   }
   function ageMin(s) { var t = new Date(String(s || '').replace(' ', 'T')).getTime(); return isNaN(t) ? null : (Date.now() - t) / 60000; }
+  function durAr(m) {
+    m = Math.max(0, Math.floor(m)); if (m < 60) return m + ' دقيقة';
+    var hh = Math.floor(m / 60), mm = m % 60, hs = hh === 1 ? 'ساعة' : hh === 2 ? 'ساعتين' : hh <= 10 ? hh + ' ساعات' : hh + ' ساعة';
+    return mm ? hs + ' و' + mm + ' دقيقة' : hs;
+  }
   function calcAlerts() {
     var ageMin = ageWork, hr = riyadhHour(Date.now()); if (hr < WORK_H[0] || hr >= WORK_H[1] || new Date(Date.now() + RY).getUTCDay() === 5) return [];
     var td = ofIso(new Date()), out = [];
     all.forEach(function (o) {
       if (o.postponed) return;
       var fut = o.pdate && o.pdate > td, m;
-      if (o.status === 'new' && !o.rep && !fut) { m = ageMin(o.date); if (m !== null && m >= ALERT_MIN.unassigned) out.push({ id: o.id, k: 'u', m: m, t: 'طلب ' + o.id + ': بدون فني منذ ' + Math.floor(m) + ' دقيقة' }); }
-      else if (o.status === 'new' && o.rep && !fut) { m = ageMin(o.upd || o.date); if (m !== null && m >= ALERT_MIN.notStarted) out.push({ id: o.id, k: 'n', m: m, t: 'طلب ' + o.id + ': معيّن إلى ' + o.rep + ' ولم يبدأ منذ ' + Math.floor(m) + ' دقيقة' }); }
-      else if (o.status === 'inprogress' && o.rep && !fut) { m = ageMin(o.ipAt || o.upd || o.date); if (m !== null && m >= ALERT_MIN.ipNotStarted) out.push({ id: o.id, k: 'i', m: m, t: 'طلب ' + o.id + ': معيّن إلى ' + o.rep + ' ولم يبدأ منذ ' + Math.floor(m) + ' دقيقة' }); }
-      else if (o.status === 'arrived') { m = ageMin(o.arAt || o.upd || o.date); if (m !== null && m >= ALERT_MIN.arrived) out.push({ id: o.id, k: 'a', m: m, t: 'طلب ' + o.id + ': الفني ' + (o.rep || '') + ' وصل ولم يضغط تم التقدير منذ ' + Math.floor(m) + ' دقيقة' }); }
-      else if (o.status === 'enroute') { m = ageMin(o.enAt); if (m !== null && m >= ALERT_MIN.enroute) out.push({ id: o.id, k: 'e', m: m, t: 'طلب ' + o.id + ': الفني ' + (o.rep || '') + ' في الطريق منذ ' + Math.floor(m) + ' دقيقة' }); }
+      if (o.status === 'new' && !o.rep && !fut) { m = ageMin(o.date); if (m !== null && m >= ALERT_MIN.unassigned) out.push({ id: o.id, k: 'u', m: m, t: 'طلب ' + o.id + ': بدون فني منذ ' + durAr(m) }); }
+      else if (o.status === 'new' && o.rep && !fut) { m = ageMin(o.upd || o.date); if (m !== null && m >= ALERT_MIN.notStarted) out.push({ id: o.id, k: 'n', m: m, t: 'طلب ' + o.id + ': معيّن إلى ' + o.rep + ' ولم يبدأ منذ ' + durAr(m) }); }
+      else if (o.status === 'inprogress' && o.rep && !fut) { m = ageMin(o.ipAt || o.upd || o.date); if (m !== null && m >= ALERT_MIN.ipNotStarted) out.push({ id: o.id, k: 'i', m: m, t: 'طلب ' + o.id + ': معيّن إلى ' + o.rep + ' ولم يبدأ منذ ' + durAr(m) }); }
+      else if (o.status === 'arrived') { m = ageMin(o.arAt || o.upd || o.date); if (m !== null && m >= ALERT_MIN.arrived) out.push({ id: o.id, k: 'a', m: m, t: 'طلب ' + o.id + ': الفني ' + (o.rep || '') + ' وصل ولم يضغط تم التقدير منذ ' + durAr(m) }); }
+      else if (o.status === 'enroute') { m = ageMin(o.enAt); if (m !== null && m >= ALERT_MIN.enroute) out.push({ id: o.id, k: 'e', m: m, t: 'طلب ' + o.id + ': الفني ' + (o.rep || '') + ' في الطريق منذ ' + durAr(m) }); }
     });
     out.sort(function (a, b) { return b.m - a.m; });
     return out;
