@@ -2725,6 +2725,51 @@ function renderOps(mode) {
   }
 
   var arcBox = h('details', { class: 'ra-arc', 'data-testid': 'arc-box' });
+  var bkBox = h('details', { class: 'ra-arc', 'data-testid': 'bk-box' });
+  (function () {
+    if (!can('arch_search')) { bkBox.style.display = 'none'; return; }
+    var inp = h('input', { type: 'search', class: 'fp-input', placeholder: P('رقم الحجز أو الجوال أو رقم الحادث', 'Booking no., phone or incident no.'), 'aria-label': 'بحث في النسخة الاحتياطية الخارجية', 'data-testid': 'bk-q' });
+    var res = h('div'), go = h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'bk-go' }, P('بحث', 'Search'));
+    var SVC = { regular: 'عادية', premium: 'مميزة', outside: 'خارج المدينة' }, ST = { 'new': 'جديد', inprogress: 'جاري التنفيذ', enroute: 'متوجه', arrived: 'وصل الموقع', done: 'تم التقدير', cancelled: 'ملغي', canceled: 'ملغي' };
+    function dt(s) { return String(s || '').replace('T', ' ').slice(0, 16); }
+    function run() {
+      var q = inp.value.trim(); clear(res);
+      if (q.length < 3) { res.appendChild(h('div', { class: 'fp-empty' }, P('اكتب 3 أحرف أو أرقام على الأقل', 'Type at least 3 characters'))); return; }
+      go.disabled = true; res.appendChild(h('div', { class: 'fp-empty' }, P('جاري البحث...', 'Searching...')));
+      call('backup_search', { q: q }).then(function (r) {
+        go.disabled = false; clear(res);
+        if (!r || !r.ok) { res.appendChild(h('div', { class: 'fp-error', role: 'alert' }, r && r.error === 'network' ? netMsg(r) : 'تعذر البحث في النسخة الاحتياطية')); return; }
+        if (!(r.orders || []).length) { res.appendChild(h('div', { class: 'fp-empty' }, P('لا توجد نتائج في النسخة الاحتياطية', 'No results in the backup'))); return; }
+        r.orders.forEach(function (o) {
+          var msg = h('span', { role: 'status' }), btn = null;
+          if (session && session.user && session.user.role === 'admin' && !o.now_in) {
+            var asked = false, t0 = P('استرجاع إلى الطلبات', 'Restore to orders');
+            btn = h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'bk-restore-' + o.order_id }, t0);
+            btn.onclick = function () {
+              if (!asked) { asked = true; btn.textContent = P('تأكيد الاسترجاع', 'Confirm restore'); return; }
+              btn.disabled = true;
+              call('backup_restore', { order_id: o.order_id, day: o.backup_day, tab: o.backup_tab }).then(function (x) {
+                btn.disabled = false; asked = false; btn.textContent = t0;
+                if (x && x.ok) { msg.textContent = P('تم الاسترجاع', 'Restored'); btn.style.display = 'none'; }
+                else msg.textContent = P('تعذر الاسترجاع', 'Restore failed') + (x && x.error ? ' (' + x.error + ')' : '');
+              });
+            };
+          }
+          res.appendChild(h('div', { class: 'fp-card', 'data-testid': 'bk-res-' + o.order_id }, h('div', { class: 'fp-cardinfo' }, h('b', null, P('رقم الحجز: ', 'Booking no.: '), ltr(o.order_id)),
+            h('em', { class: 'fp-badge' }, (ST[o.status] || o.status) + ' · ' + P('نسخة ', 'Backup ') + o.backup_day),
+            h('span', null, P('الجوال: ', 'Phone: '), ltr(o.phone)), h('span', null, P('الخدمة: ', 'Service: ') + (SVC[o.service] || o.service || '—')),
+            (o.district_text || o.city) ? h('span', null, P('الموقع: ', 'Location: ') + (o.district_text || o.city)) : null,
+            o.incident_number ? h('span', null, P('رقم الحادث: ', 'Incident no.: '), ltr(o.incident_number)) : null,
+            o.assigned_rep_name ? h('span', null, P('الفني: ', 'Technician: ') + o.assigned_rep_name) : null,
+            o.now_in ? h('span', null, P('موجود حالياً في ', 'Already in ') + (o.now_in === 'main' ? P('الطلبات', 'Orders') : P('الأرشيف', 'Archive'))) : null,
+            h('span', null, P('تاريخ الطلب: ', 'Created: '), ltr(dt(o.created_at)))), btn ? h('div', { class: 'fp-actions' }, btn, msg) : msg));
+        });
+      });
+    }
+    go.onclick = run; inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+    bkBox.appendChild(h('summary', null, '💾 ' + P('بحث في النسخة الاحتياطية الخارجية', 'External backup search')));
+    bkBox.appendChild(h('div', { class: 'ra-arcrow' }, inp, go)); bkBox.appendChild(res);
+  })();
   (function () {
     if (!can('arch_search')) { arcBox.style.display = 'none'; return; }
     var inp = h('input', { type: 'search', class: 'fp-input', placeholder: P('رقم الحجز أو الجوال أو رقم الحادث', 'Booking no., phone or incident no.'), 'aria-label': 'بحث في الأرشيف', 'data-testid': 'arc-q' });
@@ -3399,9 +3444,9 @@ function renderOps(mode) {
   function load() {
     loadOrders(null, function (err, orders) { all = orders; clear(errEl); if (err) errEl.appendChild(h('div', { class: 'fp-error', role: 'alert' }, err)); draw(); ntf.check(orders); });
   }
-  if (mode === 'archive') { arcBox.open = true; shell([logos('fp-toplogos', function () { if (tab === 'admin') adminView = 'ops'; else opsView = 'ops'; render(); }), bar('الأرشيف', sectDrawer('archive')), userbar(null), h('div', { class: 'fp-body fp-orders' }, arcAdminBox(), arcBox)]); return; }
+  if (mode === 'archive') { arcBox.open = true; shell([logos('fp-toplogos', function () { if (tab === 'admin') adminView = 'ops'; else opsView = 'ops'; render(); }), bar('الأرشيف', sectDrawer('archive')), userbar(null), h('div', { class: 'fp-body fp-orders' }, arcAdminBox(), arcBox, bkBox)]); return; }
   var ntf = notifier(function (o) { return o.status === 'new'; }, function (o) { setView('orders'); filter = 'new'; draw(); if (!scrollToOrder(o.id)) { pendingScroll = o.id; load(); } }, function (n) { return n === 1 ? 'وصل طلب جديد' : 'وصل ' + n + ' طلبات جديدة'; });
-  [arcBox, alertEl, dateBar, chipsEl, cnt, errEl, list].forEach(function (x) { ordersWrap.appendChild(x); }); setView(mode === 'analysis' ? 'analysis' : mode === 'reps' ? 'reps' : can('orders') ? 'orders' : 'bookings');
+  [arcBox, bkBox, alertEl, dateBar, chipsEl, cnt, errEl, list].forEach(function (x) { ordersWrap.appendChild(x); }); setView(mode === 'analysis' ? 'analysis' : mode === 'reps' ? 'reps' : can('orders') ? 'orders' : 'bookings');
   shell([logos('fp-toplogos', mode !== 'ops' ? function () { if (tab === 'admin') adminView = 'ops'; else opsView = 'ops'; render(); } : null), bar(mode === 'analysis' ? 'التحليل اليومي' : mode === 'reps' ? 'فنيو التقدير' : 'إدارة العمليات', sectDrawer(mode)), userbar(load, ntf.el), mode === 'ops' ? locBox : null, mode === 'ops' ? opsVid() : null, mode === 'ops' ? seg : null, h('div', { class: 'fp-body fp-orders' }, statsEl, anaEl, ordersWrap, bkWrap, repsWrap), msg]);
   function loadReps() {
     call('list_users').then(function (r) {
