@@ -2503,6 +2503,7 @@ function notifier(isRel, onPick, arriveText, opts) {
       if (fresh.length) {
         beep();
         if (opts.alarm) { alertFx.alarm(); alertFx.startRepeat(function () { return unseen().length > 0; }); }
+        if (opts.voice && alertFx.enabled()) { try { opts.voice(fresh[0]); } catch (ev) {} }
         showBanner(arriveText(fresh.length), function () { onPick(fresh[0]); });
       }
     }
@@ -2514,6 +2515,41 @@ function notifier(isRel, onPick, arriveText, opts) {
   return api;
 }
 
+// ---------- spoken assignment alert (pre-recorded clips: name + fixed sentence + district) ----------
+var VOICE = { base: window.__VOICE_BASE || 'https://hemaaly205-netizen.github.io/cartech-mobile/staff/voice/', man: null, cur: null };
+function voiceMan() {
+  if (VOICE.man) return Promise.resolve(VOICE.man);
+  function g(n) { return fetch(VOICE.base + n).then(function (r) { return r.json(); }).catch(function () { return {}; }); }
+  return Promise.all([g('v1.json'), g('v2.json')]).then(function (x) {
+    var m = x[0] || {}, d = Object.assign({}, m.d || {}, (x[1] && x[1].d) || {});
+    m.d = d; if (m.intro) VOICE.man = m; return m;
+  });
+}
+function voicePlay(files, i, fail) {
+  if (i >= files.length) return;
+  var a = new Audio(files[i]); VOICE.cur = a;
+  a.onended = function () { voicePlay(files, i + 1, fail); };
+  a.onerror = function () { if (i === 0) fail(); };
+  var pr = null; try { pr = a.play(); } catch (e) { if (i === 0) fail(); }
+  if (pr && pr.catch) pr.catch(function () { if (i === 0) fail(); });
+}
+function voiceSpeakFallback(txt) {
+  try { if (window.speechSynthesis && window.SpeechSynthesisUtterance) { var u = new SpeechSynthesisUtterance(txt); u.lang = 'ar-SA'; window.speechSynthesis.speak(u); } } catch (e) {}
+}
+function voiceAssign(o) {
+  var u = (session && session.user) || {}, nm = String(u.name || '').trim().split(/\s+/)[0] || '';
+  var dn = String(o.district || '').replace(/^\s*حي\s+/, '').trim();
+  setTimeout(function () {
+    voiceMan().then(function (m) {
+      var files = [], nf = m.names && m.names[u.user_id], df = m.d && m.d[dn];
+      if (nf) files.push(nf);
+      if (df && m.intro_d) { files.push(m.intro_d); files.push(df); } else if (m.intro) files.push(m.intro);
+      var txt = (nm ? nm + '، ' : '') + 'تم إسناد عميل جديد لك' + (dn ? ' في حي ' + dn : '');
+      if (!files.length) return voiceSpeakFallback(txt);
+      voicePlay(files, 0, function () { voiceSpeakFallback(txt); });
+    });
+  }, 1300);
+}
 // ---------- rep ----------
 var beatOn = false;
 function startBeat() {
@@ -2566,7 +2602,7 @@ function renderRep() {
   var shownOrders = [];
   var view = 'orders', tabsEl = h('div', { class: 'fp-tabs' }), pend = {}, lastRaw = null, lastErr = '';
   var payMode = {};
-  var ntf = notifier(function () { return true; }, function (o) { ntf.seen(o.id); if (!scrollToOrder(o.id)) { pendingScroll = o.id; load(); } }, function (n) { return n === 1 ? 'أُسند إليك طلب جديد' : 'أُسند إليك ' + n + ' طلبات جديدة'; }, { alarm: true });
+  var ntf = notifier(function () { return true; }, function (o) { ntf.seen(o.id); if (!scrollToOrder(o.id)) { pendingScroll = o.id; load(); } }, function (n) { return n === 1 ? 'أُسند إليك طلب جديد' : 'أُسند إليك ' + n + ' طلبات جديدة'; }, { alarm: true, voice: voiceAssign });
   var locHelp = h('div', { class: 'fp-lochelp', role: 'alert', style: 'display:none' });
   trkLostEl = h('div', { class: 'fp-lochelp fp-lost', role: 'alert', style: 'display:none', 'data-testid': 'loc-lost' });
   var locBtn = h('button', { type: 'button', class: 'fp-btn fp-locbtn', 'data-testid': 'loc-enable', onclick: function () { locAct(); } });
