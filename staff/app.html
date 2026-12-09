@@ -3083,7 +3083,7 @@ function renderOps(mode) {
     if (view === 'reps') drawReps();
   }
   var chipsEl = h('div', { class: 'fp-summary' });
-  var alertEl = h('div', { 'data-testid': 'ops-alerts' }), alertSeen = {};
+  var alertEl = h('div', { 'data-testid': 'ops-alerts' }), alertSeen = (window.__ctcAlSeen = window.__ctcAlSeen || {});
   var ALERT_MIN = { unassigned: 10, notStarted: 30, enroute: 60, ipNotStarted: 30, arrived: 90 };
   var WORK_H = [10, 20], RY = 3 * 3600000;
   function riyadhHour(ms) { return new Date(ms + RY).getUTCHours() + new Date(ms + RY).getUTCMinutes() / 60; }
