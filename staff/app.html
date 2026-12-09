@@ -3971,14 +3971,21 @@ function dialOrder(id, btn) {
     var acked = false;
     function onAck(e) { if (e.data && e.data.__ctc === 'dial_ack') { acked = true; window.removeEventListener('message', onAck); } }
     window.addEventListener('message', onAck);
+    var left = false;
+    function onLeave() { if (document.hidden) left = true; }
+    function onBlurW() { left = true; }
+    document.addEventListener('visibilitychange', onLeave); window.addEventListener('blur', onBlurW);
     try { window.top.postMessage({ __ctc: 'dial', tel: r.tel }, PUSH_WEB); } catch (e1) {}
+    /* one tap: the tap's user activation is still alive, so open the dialer directly; the second-tap button below is only a fallback if the page never left */
+    setTimeout(function () { if (!acked) { try { window.top.location.href = r.tel; } catch (e2) {} } }, 250);
     setTimeout(function () {
       window.removeEventListener('message', onAck);
-      if (acked) return;
+      document.removeEventListener('visibilitychange', onLeave); window.removeEventListener('blur', onBlurW);
+      if (acked || left) return;
       var a = h('a', { class: 'fp-btn fp-main', href: r.tel, target: '_top', rel: 'noopener', 'data-testid': 'call-go-' + id }, '📞 اضغط للاتصال الآن');
       if (btn.parentNode) btn.parentNode.replaceChild(a, btn);
       setTimeout(function () { if (a.parentNode) a.parentNode.replaceChild(btn, a); }, 20000);
-    }, 900);
+    }, 1900);
   });
 }
 function archStubCard(x) {
