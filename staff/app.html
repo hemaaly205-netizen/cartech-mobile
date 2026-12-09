@@ -241,6 +241,7 @@
 .fp-ctr-segb{flex:1;text-align:center;font-size:13px;font-weight:700;color:#5d6b67;padding:8px;border-radius:9px;cursor:pointer;border:0;background:transparent;font:inherit}
 .fp-ctr-segb.on{background:#fff;color:#0b6b57;box-shadow:0 2px 8px rgba(7,94,84,.12)}
 #app .fp-inc-err,.fp-inc-err{color:#d32f2f !important;font-weight:600}
+.fp-fnote{color:#d32f2f;font-weight:600;font-size:13px;margin:4px 2px 2px;text-align:right}
 #fp-inc.fp-bad,#fp-inc.fp-bad:focus{border-color:#d32f2f !important;box-shadow:0 0 0 2px rgba(211,47,47,.18) !important;outline:none}
 .fp-dmg{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .fp-ctr-slots{display:flex;flex-wrap:wrap;gap:8px;max-height:150px;overflow-y:auto;padding-left:4px}
@@ -1448,6 +1449,36 @@ function custStatus(x) { var st = x.status === 'en_route' || x.status === 'on_th
 var roleText = {rep:'فني التقدير',ops:'موظف عمليات',admin:'مدير النظام',finance:'المالية'};
 var LOGO1 = window.LOGO_CARTECH, LOGO2 = window.LOGO_TAQDEER, OPS_VIDEO = window.OPS_VIDEO_SRC || '';
 
+/* phone field: Latin digits only, live red note, never drops a typed digit */
+function normPhone(v) {
+  v = String(v || '').replace(/[\u0660-\u0669]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 1584); }).replace(/[\u06F0-\u06F9]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 1728); });
+  var d = v.replace(/\D/g, '');
+  if (d.indexOf('00966') === 0) d = '0' + d.slice(5); else if (d.indexOf('966') === 0 && d.length >= 12) d = '0' + d.slice(3);
+  return d;
+}
+function phoneMsg(raw, v, touched) {
+  if (!v) return touched ? 'أدخل رقم الجوال' : '';
+  if (/[^\d\s\-+\u0660-\u0669\u06F0-\u06F9]/.test(raw)) return 'رقم الجوال أرقام فقط';
+  if (v.length >= 2 && v.slice(0, 2) !== '05') return 'رقم الجوال يجب أن يبدأ بـ 05';
+  if (v.length > 10) return 'رقم الجوال أطول من 10 أرقام (أدخلت ' + v.length + ')';
+  if (v.length < 10 && touched) return 'رقم الجوال ناقص: يجب أن يكون 10 أرقام ويبدأ بـ 05 (أدخلت ' + v.length + ')';
+  return '';
+}
+function phoneField(id, get, set, upd) {
+  var note = h('div', { class: 'fp-fnote', role: 'alert', style: 'display:none' });
+  var touched = !!get();
+  function show(raw, v) { var m = phoneMsg(raw, v, touched); note.textContent = m; note.style.display = m ? 'block' : 'none'; }
+  function sync(e) {
+    var el = e.target, raw = el.value, v = normPhone(raw);
+    if (v !== raw) el.value = v;
+    set(v);
+    if (e.type === 'blur' || e.type === 'change') touched = true;
+    show(raw, v); upd();
+  }
+  var inp = h('input', { id: id, class: 'fp-input', type: 'tel', inputmode: 'tel', dir: 'ltr', style: 'text-align:right', placeholder: '05xxxxxxxx', autocomplete: 'tel-national', value: get(), oninput: sync, onchange: sync, onblur: sync, onkeyup: sync });
+  show(get(), get());
+  return [inp, note];
+}
 function h(tag, attrs) {
   var el = document.createElement(tag);
   if (attrs) Object.keys(attrs).forEach(function (k) {
@@ -4676,7 +4707,7 @@ function renderCenter(top) {
     }
     if (cst.source === 'police') { var policeNote = h('div', { class: 'fp-ctr-police', role: 'note' }); policeNote.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b8860b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'; policeNote.appendChild(h('span', null, h('b', null, P('تنبيه مهم: ', 'Important: ')), P('عند زيارتك للمركز يجب إحضار خطاب الشرطة الأصلي، فلا يمكن إجراء التقدير بدونه.', 'You must bring the original police letter when you visit the center; the assessment cannot be done without it.'))); card.appendChild(policeNote); }
     card.appendChild(h('div', { class: 'fp-ctr-lbl' }, P('رقم الجوال', 'Mobile number')));
-    card.appendChild(h('input', { id: 'ctr-phone', class: 'fp-input', type: 'tel', inputmode: 'tel', dir: 'ltr', style: 'text-align:right', placeholder: '05xxxxxxxx', value: cst.phone, oninput: function (e) { cst.phone = e.target.value; updBtn(); } }));
+    phoneField('ctr-phone', function () { return cst.phone; }, function (v) { cst.phone = v; }, function () { updBtn(); }).forEach(function (x) { card.appendChild(x); });
     card.appendChild(h('div', { class: 'fp-ctr-lbl' }, P('المدينة', 'City')));
     card.appendChild(h('div', { class: 'fp-ctr-fixed' }, P('الرياض', 'Riyadh'), h('span', { class: 'tagf' }, P('ثابت', 'Fixed'))));
     card.appendChild(h('div', { class: 'fp-ctr-lbl' }, P('المركز', 'Center')));
@@ -5020,7 +5051,7 @@ function renderCustomer() {
     if (st.locState === 'ok' && st.dState === 'fail' && !st.outside) form.appendChild(h('div', { class: 'fp-locdenied', role: 'alert' }, 'تعذر تحديد الحي تلقائياً، اكتبه يدوياً.'));
     if ((st.locState === 'denied' || st.dState === 'fail') && !st.outside) form.appendChild(h('input', { id: 'fp-dist', class: 'fp-input', 'aria-label': 'اسم الحي', placeholder: 'اكتب اسم الحي', value: st.district, oninput: function (e) { var seB = distSvc(st.district, ''); var out0 = seB && seB.t === 'outside' ? 1 : 0; var before = avail().length + regularOk(); st.geoCity = ''; setDistrict(e.target.value); var seA = distSvc(st.district, ''); var out1 = seA && seA.t === 'outside' ? 1 : 0; if (before !== avail().length + regularOk() || out0 !== out1) { var s = e.target.selectionStart; draw(); var n = document.getElementById('fp-dist'); if (n) { n.focus(); n.setSelectionRange(s, s); } } updBtn(); } }));
     form.appendChild(h('label', { class: 'fp-label', for: 'fp-phone' }, 'رقم الجوال'));
-    form.appendChild(h('input', { id: 'fp-phone', class: 'fp-input', type: 'tel', inputmode: 'tel', dir: 'ltr', style: 'text-align:right', placeholder: '05xxxxxxxx', value: st.phone, oninput: function (e) { st.phone = e.target.value; updBtn(); } }));
+    phoneField('fp-phone', function () { return st.phone; }, function (v) { st.phone = v; }, function () { updBtn(); }).forEach(function (x) { form.appendChild(x); });
     
     
     form.appendChild(h('div', { class: 'fp-vegrid' },
