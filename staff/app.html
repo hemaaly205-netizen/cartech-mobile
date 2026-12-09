@@ -2710,7 +2710,7 @@ function renderOps(mode) {
     arcBox.appendChild(h('div', { class: 'ra-arcrow' }, inp, go)); arcBox.appendChild(res);
   })();
   function purgeBox(say) {
-    var box = h('div', { class: 'ra-arcadm', 'data-testid': 'purge-box' }), sel = { reg: true, letter: true, dmg: true, bad: false }, st = null, step = 0, autoAsk = false, busy = false;
+    var box = h('div', { class: 'ra-arcadm', 'data-testid': 'purge-box' }), sel = { reg: false, letter: false, dmg: false, bad: false, act: false }, st = null, step = 0, autoAsk = false, busy = false;
     function load() { call('purge_status').then(function (r) { st = r && r.ok ? r : null; draw(); }); }
     function chosen() { return ['reg', 'letter', 'dmg', 'bad'].filter(function (k) { return sel[k]; }); }
     function btn(txt, cls, tid, fn) { var b = h('button', { type: 'button', class: cls, 'data-testid': tid }, txt); b.onclick = fn; return b; }
@@ -2727,7 +2727,7 @@ function renderOps(mode) {
         if (st.pending) ar.appendChild(h('span', { class: 'ra-note', 'data-testid': 'purge-pending' }, ' جاهز للحذف عند التفعيل: ' + st.pending.bad + ' طلب ملغي/ضرر و' + st.pending.photos + ' صورة.'));
       } else ar.appendChild(btn('إيقاف الحذف التلقائي', 'fp-btn', 'purge-auto-off', function () { call('purge_auto', { on: 0 }).then(load); }));
       box.appendChild(ar);
-      var defs = [['reg', 'صور الاستمارة (' + st.cnt.reg + ')'], ['letter', 'صور الخطاب (' + st.cnt.letter + ')'], ['dmg', 'صور الضرر (' + st.cnt.dmg + ')'], ['bad', 'الطلبات الملغية ويوجد ضرر، حذف الطلب كاملاً (' + st.bad_n + ' طلب)']];
+      var AL = st.all || st.cnt, ACT = st.act || {reg: 0, letter: 0, dmg: 0}, defs = [['reg', 'صور الاستمارة (المحفوظة ' + AL.reg + '، مؤهلة للتلقائي ' + st.cnt.reg + ')'], ['letter', 'صور الخطاب (المحفوظة ' + AL.letter + '، مؤهلة للتلقائي ' + st.cnt.letter + ')'], ['dmg', 'صور الضرر (المحفوظة ' + AL.dmg + '، مؤهلة للتلقائي ' + st.cnt.dmg + ')'], ['act', 'تشمل الطلبات الجارية (محمية الآن: ' + (ACT.reg + ACT.letter + ACT.dmg) + ' صورة)'], ['bad', 'الطلبات الملغية ويوجد ضرر، حذف الطلب كاملاً (' + st.bad_n + ' طلب)']];
       var cb = h('div', { class: 'fp-cities' });
       defs.forEach(function (d) {
         var inp = h('input', { type: 'checkbox', 'data-testid': 'purge-k-' + d[0] }); inp.checked = !!sel[d[0]];
@@ -2735,12 +2735,12 @@ function renderOps(mode) {
         var lb = h('label', null); lb.appendChild(inp); lb.appendChild(document.createTextNode(' ' + d[1])); cb.appendChild(lb);
       });
       box.appendChild(cb);
-      var p = 0, o = 0; ['reg', 'letter', 'dmg'].forEach(function (k) { if (sel[k]) p += st.cnt[k]; }); if (sel.bad) { o = st.bad_n; p += st.cnt.bad_photos; }
-      box.appendChild(h('div', { class: 'ra-note', 'data-testid': 'purge-total' }, 'سيُحذف الآن: ' + o + ' طلب و' + p + ' قطعة صورة (من طلبات مضى عليها ٢٠ يوماً، أو ١٠ للملغي والضرر)'));
-      var go = btn(step ? 'تأكيد الحذف النهائي، لا رجوع' : 'حذف المحدد', 'fp-btn fp-danger', 'purge-go', function () {
+      var p = 0, o = 0; ['reg', 'letter', 'dmg'].forEach(function (k) { if (sel[k]) p += AL[k] + (sel.act ? ACT[k] : 0); }); if (sel.bad) { o = st.bad_n; p += st.cnt.bad_photos; }
+      box.appendChild(h('div', { class: 'ra-note', 'data-testid': 'purge-total' }, 'سيُحذف الآن: ' + o + ' طلب و' + p + ' قطعة صورة. الصور المحذوفة يدوياً: كل المحفوظة بأي عمر. الطلبات الجارية محمية إلا لو اخترت تشملها. الطلبات الملغية والضرر: المؤهلة (١٠ أيام) فقط.'));
+      var go = btn(step ? 'تأكيد حذف ' + p + ' صورة' + (o ? ' و' + o + ' طلب' : '') + ' نهائياً، لا رجوع' : 'حذف المحدد', 'fp-btn fp-danger', 'purge-go', function () {
         if (!step) { step = 1; draw(); return; }
         busy = true; say('جاري الحذف...', false); draw();
-        call('purge_run', { kinds: chosen(), confirm: 1 }).then(function (r) { busy = false; step = 0; say(r && r.ok ? 'تم الحذف: ' + (r.bad_deleted || 0) + ' طلب، ' + (r.photo_rows || 0) + ' صورة' : 'تعذر الحذف', !(r && r.ok)); load(); });
+        call('purge_run', { kinds: chosen(), confirm: 1, scope: 'all', active: sel.act ? 1 : 0 }).then(function (r) { busy = false; step = 0; say(r && r.ok ? 'تم الحذف: ' + (r.bad_deleted || 0) + ' طلب، ' + (r.photo_rows || 0) + ' صورة' : 'تعذر الحذف', !(r && r.ok)); load(); });
       });
       go.disabled = busy || !chosen().length || (p + o === 0);
       var br = h('div', { class: 'fp-actions' }); br.appendChild(go);
