@@ -241,6 +241,7 @@
 .fp-ctr-segb{flex:1;text-align:center;font-size:13px;font-weight:700;color:#5d6b67;padding:8px;border-radius:9px;cursor:pointer;border:0;background:transparent;font:inherit}
 .fp-ctr-segb.on{background:#fff;color:#0b6b57;box-shadow:0 2px 8px rgba(7,94,84,.12)}
 #app .fp-inc-err,.fp-inc-err{color:#d32f2f !important;font-weight:600}
+.fp-cbtn:disabled{pointer-events:none}
 .fp-fnote{color:#d32f2f;font-weight:600;font-size:13px;margin:4px 2px 2px;text-align:right}
 #fp-inc.fp-bad,#fp-inc.fp-bad:focus{border-color:#d32f2f !important;box-shadow:0 0 0 2px rgba(211,47,47,.18) !important;outline:none}
 .fp-dmg{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
@@ -1464,9 +1465,9 @@ function phoneMsg(raw, v, touched) {
   if (v.length < 10 && touched) return 'رقم الجوال ناقص: يجب أن يكون 10 أرقام ويبدأ بـ 05 (أدخلت ' + v.length + ')';
   return '';
 }
-function phoneField(id, get, set, upd) {
+function phoneField(id, get, set, upd, force) {
   var note = h('div', { class: 'fp-fnote', role: 'alert', style: 'display:none' });
-  var touched = !!get();
+  var touched = !!get() || !!(force && force());
   function show(raw, v) { var m = phoneMsg(raw, v, touched); note.textContent = m; note.style.display = m ? 'block' : 'none'; }
   function sync(e) {
     var el = e.target, raw = el.value, v = normPhone(raw);
@@ -4812,8 +4813,12 @@ function renderCustomer() {
   if (cview === 'bookings') return renderBookings(top);
   if (cview === 'center') return renderCenter(top);
   var st = { pdate: '', source: '', letter: null, incident: '', phone: '', city: 'الرياض', outside: false, oState: '', service: '', photo: null, dmg: [], loc: null, locState: 'idle', district: '', dState: 'idle', geoCity: '', busy: false, weight: '', year: '', liability: '' };
-  var dyn = h('div'); var errEl = h('div'); var btn = h('button', { type: 'button', class: 'fp-confirm' }, 'تأكيد الطلب');
-  var form = h('div', { class: 'fp-body' }); var foot = h('div', { class: 'fp-foot' }, errEl, btn);
+  var dyn = h('div'); var errEl = h('div'); var btn = h('button', { type: 'button', class: 'fp-confirm fp-cbtn' }, 'تأكيد الطلب');
+  var formvar form = h('div', { class: 'fp-body' }); var foot = h('div', { class: 'fp-foot', onclick: function () {
+    if (!btn.disabled || st.busy || isHeavy()) return;
+    st.showErr = true; draw();
+    var f1 = form.querySelector('.fp-fnote2, .fp-fnote[style*="block"]'); if (f1 && f1.scrollIntoView) f1.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  } }, errEl, btn);
   function err(m) { clear(errEl); if (m) errEl.appendChild(h('div', { class: 'fp-error', role: 'alert' }, m)); }
   function regularOk() { return noRegular.indexOf(st.district.trim()) < 0; }
   function manualDist() { return !st.outside && (st.locState === 'denied' || st.dState === 'fail'); }
@@ -4836,7 +4841,25 @@ function renderCustomer() {
     if (st.service === 'premium' && !manualDist() && !st.pdate) return false;
     return !!st.photo;
   }
-  function updBtn() { btn.textContent = st.busy ? 'جاري الإرسال...' : 'تأكيد الطلب'; btn.disabled = st.busy || !ready(); btn.classList.toggle('is-blocked', isHeavy()); }
+  function refreshNotes() {
+    [].slice.call(form.querySelectorAll('.fp-fnote2')).forEach(function (n) { n.remove(); });
+    if (!st.showErr) return;
+    function mk(m) { return h('div', { class: 'fp-fnote fp-fnote2', role: 'alert' }, m); }
+    function after(el, m) { if (el && el.parentNode) { var n = mk(m); el.parentNode.insertBefore(n, el.nextSibling); return n; } return null; }
+    function before(el, m) { if (el && el.parentNode) { var n = mk(m); el.parentNode.insertBefore(n, el); return n; } return null; }
+    if (!st.source) after(form.querySelector('.fp-srcs'), 'اختر مباشر الحادث');
+    if ((st.source === 'najm' || st.source === 'traffic') && !st.incident.trim()) after(form.querySelector('#fp-inc'), 'أدخل رقم الحادث');
+    if (st.source === 'police' && !st.letter) after(form.querySelector('label[for="fp-letter"]'), 'أرفق صورة خطاب الشرطة');
+    if (!st.district.trim() && !st.outside) after(form.querySelector('#fp-dist') || form.querySelector('.fp-locbtn'), 'حدد موقعك أو اكتب اسم الحي');
+    var grid = form.querySelector('.fp-vegrid'), last = grid;
+    [[!st.weight, 'اختر وزن المركبة'], [!st.year, 'اختر سنة الصنع'], [st.source === 'najm' && !st.liability, 'اختر نسبة المسؤولية']].forEach(function (x) { if (x[0] && last) last = after(last, x[1]) || last; });
+    var photoLbl = [].slice.call(form.querySelectorAll('label.fp-label')).filter(function (l) { return l.textContent === 'صورة استمارة المركبة'; })[0];
+    if (avail().length && !avail().some(function (x) { return x.id === st.service; })) before(photoLbl, 'اختر نوع الخدمة');
+    else if (st.service === 'premium' && !manualDist() && !st.pdate && avail().length) before(photoLbl, 'اختر يوم الخدمة');
+    if (!st.photo) after(form.querySelector('label[for="fp-file"]'), 'أرفق صورة استمارة المركبة');
+    else if (!st.dmg.length) after(form.querySelector('label[for="fp-dmg"]'), 'أرفق صورة ضرر واحدة على الأقل');
+  }
+  function updBtn() { refreshNotes(); btn.textContent = st.busy ? 'جاري الإرسال...' : 'تأكيد الطلب'; btn.disabled = st.busy || !ready(); btn.classList.toggle('is-blocked', isHeavy()); }
   function setDistrict(v) { st.district = v; var se0 = distSvc(v, st.geoCity); if (se0 && se0.city) st.city = se0.city; if (se0 && se0.t === 'outside') st.service = ''; else if (se0 && se0.t === 'unified' && st.service !== 'premium') st.service = 'premium'; if (!se0 && noRegular.indexOf(v.trim()) >= 0 && st.service === 'regular') st.service = ''; if (!se0 && manualDist() && v.trim() && st.service !== 'premium') st.service = 'premium'; }
   var mapBox = h('div', { id: 'fp-map', class: 'fp-map', dir: 'ltr' }); var map = null, marker = null, reqN = 0;
   function ensureMap() {
@@ -5071,7 +5094,7 @@ function renderCustomer() {
     if (st.locState === 'ok' && st.dState === 'fail' && !st.outside) form.appendChild(h('div', { class: 'fp-locdenied', role: 'alert' }, 'تعذر تحديد الحي تلقائياً، اكتبه يدوياً.'));
     if ((st.locState === 'denied' || st.dState === 'fail') && !st.outside) form.appendChild(h('input', { id: 'fp-dist', class: 'fp-input', 'aria-label': 'اسم الحي', placeholder: 'اكتب اسم الحي', value: st.district, oninput: function (e) { var seB = distSvc(st.district, ''); var out0 = seB && seB.t === 'outside' ? 1 : 0; var before = avail().length + regularOk(); st.geoCity = ''; setDistrict(e.target.value); var seA = distSvc(st.district, ''); var out1 = seA && seA.t === 'outside' ? 1 : 0; if (before !== avail().length + regularOk() || out0 !== out1) { var s = e.target.selectionStart; draw(); var n = document.getElementById('fp-dist'); if (n) { n.focus(); n.setSelectionRange(s, s); } } updBtn(); } }));
     form.appendChild(h('label', { class: 'fp-label', for: 'fp-phone' }, 'رقم الجوال'));
-    phoneField('fp-phone', function () { return st.phone; }, function (v) { st.phone = v; }, function () { updBtn(); }).forEach(function (x) { form.appendChild(x); });
+    phoneField('fp-phone', function () { return st.phone; }, function (v) { st.phone = v; }, function () { updBtn(); }, function () { return !!st.showErr; }).forEach(function (x) { form.appendChild(x); });
     
     
     form.appendChild(h('div', { class: 'fp-vegrid' },
