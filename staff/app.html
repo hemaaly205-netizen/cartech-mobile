@@ -4814,7 +4814,7 @@ function renderCustomer() {
   if (cview === 'center') return renderCenter(top);
   var st = { pdate: '', source: '', letter: null, incident: '', phone: '', city: 'الرياض', outside: false, oState: '', service: '', photo: null, dmg: [], loc: null, locState: 'idle', district: '', dState: 'idle', geoCity: '', busy: false, weight: '', year: '', liability: '' };
   var dyn = h('div'); var errEl = h('div'); var btn = h('button', { type: 'button', class: 'fp-confirm fp-cbtn' }, 'تأكيد الطلب');
-  var formvar form = h('div', { class: 'fp-body' }); var foot = h('div', { class: 'fp-foot', onclick: function () {
+  var form = h('div', { class: 'fp-body' }); var foot = h('div', { class: 'fp-foot', onclick: function () {
     if (!btn.disabled || st.busy || isHeavy()) return;
     st.showErr = true; draw();
     var f1 = form.querySelector('.fp-fnote2, .fp-fnote[style*="block"]'); if (f1 && f1.scrollIntoView) f1.scrollIntoView({ block: 'center', behavior: 'smooth' });
