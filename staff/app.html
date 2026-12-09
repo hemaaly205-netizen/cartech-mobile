@@ -2686,7 +2686,7 @@ function renderOps(mode) {
     vlSt.busy = true; vlDraw();
     call('visit_log', { from: vlSt.day, to: vlSt.day, user_id: vlSt.uid }).then(function (r) {
       vlSt.busy = false;
-      if (r && r.ok) { vlSt.rows = r.rows || []; vlSt.totals = r.totals || []; if (!vlSt.uid) vlSt.techs = r.techs || vlSt.techs; vlSt.err = ''; } else vlSt.err = P('تعذر تحميل السجل', 'Could not load the log');
+      if (r && r.ok) { vlSt.rows = r.rows || []; vlSt.totals = r.totals || []; vlSt.live = r.live || {}; if (!vlSt.uid) vlSt.techs = r.techs || vlSt.techs; vlSt.err = ''; } else vlSt.err = P('تعذر تحميل السجل', 'Could not load the log');
       vlDraw();
     });
   }
@@ -2702,12 +2702,19 @@ function renderOps(mode) {
     if (!rows.length) { vlBox.appendChild(h('div', { class: 'fp-empty' }, P('لا توجد زيارات مسجلة في هذا اليوم', 'No visits logged for this day'))); }
     else {
       vlBox.appendChild(h('div', { class: 'vl-tot' }, vlSt.totals.map(function (t) { return h('span', { class: 'vl-chip' }, t.district + ' · ' + vlDur(t.mins)); })));
+      var vlTop = {}, vlIsToday = vlSt.day === new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+      function vlLast(r, lost) {
+        var lv = (vlSt.live || {})[r.user_id];
+        if (!vlIsToday || !lost || vlTop[r.user_id] !== r.visit_id || !lv || !lv.t || lv.t <= (Date.parse(r.exit) || 0) + 60000) return null;
+        return h('div', { class: 'vl-last', 'data-testid': 'visit-last-' + r.visit_id, style: 'grid-column:1/-1;font-size:12px;color:#8a5a00' }, P('آخر موقع معروف: ', 'Last known location: ') + (lv.d || P('خارج الأحياء', 'Outside districts')) + P(' قبل ', ' ') + vlDur(Math.max(0, Math.round((Date.now() - lv.t) / 60000))) + P('', ' ago'));
+      }
+      rows.forEach(function (r) { if (!vlTop[r.user_id]) vlTop[r.user_id] = r.visit_id; });
       vlBox.appendChild(h('div', { class: 'vl-list' }, rows.map(function (r) {
         var open = r.status === 'open', lost = r.exit_kind === 'انقطع' || r.exit_kind === 'انتهى الدوام';
         var exitTxt = open ? P('داخل الحي الآن', 'In district now') : (lost ? P('انقطع', 'Signal lost') + (r.exit ? ' (' + vlTime(r.exit) + '~)' : '') : vlTime(r.exit));
         return h('div', { class: 'vl-row' + (lost ? ' vl-lost' : '') + (open ? ' vl-open' : ''), 'data-testid': 'visit-' + r.visit_id },
           h('div', { class: 'vl-nm' }, r.name), h('div', { class: 'vl-d' }, r.district),
-          h('div', { class: 'vl-t' }, P('دخول ', 'In ') + vlTime(r.entry) + (r.entry_kind === 'أول إشارة' ? '~' : '')), h('div', { class: 'vl-t' }, P('خروج ', 'Out ') + exitTxt), h('div', { class: 'vl-m' }, vlDur(r.mins)));
+          h('div', { class: 'vl-t' }, P('دخول ', 'In ') + vlTime(r.entry) + (r.entry_kind === 'أول إشارة' ? '~' : '')), h('div', { class: 'vl-t' }, P('خروج ', 'Out ') + exitTxt), h('div', { class: 'vl-m' }, vlDur(r.mins)), vlLast(r, lost));
       })));
     }
     vlBox.appendChild(h('div', { class: 'ra-note' }, P('الوقت تقريبي بحدود نصف دقيقة. علامة (~) تعني أن الدخول أو الخروج غير مؤكد لأن الإشارة انقطعت. لا تُحفظ إحداثيات، فقط الفني والحي والأوقات. يُحذف السجل بعد 10 أيام.', 'Times are within about half a minute. (~) means entry or exit is not exact because the signal was lost. No coordinates are stored. Records are deleted after 10 days.')));
