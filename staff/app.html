@@ -2747,7 +2747,7 @@ function renderRep() {
           h('a', { class: 'fp-btn', href: mapUrl(o), target: '_blank', rel: 'noreferrer', onclick: function () { call('audit_event', { order_id: o.id, kind: 'location' }); } }, '📍 ' + (o.loc ? 'موقع العميل' : 'موقع تقريبي (الحي)')),
           h('button', { type: 'button', class: 'fp-btn', id: 'en-' + o.id, disabled: o.status !== 'inprogress', onclick: function (e) { goEn(o.id, e.currentTarget); } }, o.status === 'enroute' ? '✓ تم التوجه إلى العميل' : 'التوجه إلى العميل'),
           h('button', { type: 'button', class: 'fp-btn', disabled: o.status !== 'inprogress' && o.status !== 'enroute', onclick: function () { setStatus(o.id, 'arrived'); } }, 'وصلت'),
-          o.presence && presenceText[o.presence] ? h('span', { class: 'fp-presence ' + presenceCls[o.presence], role: 'status' }, presenceText[o.presence]) : (o.status === 'enroute' ? h('span', { class: 'fp-presence fp-pres-wait', role: 'status' }, 'بانتظار تأكيد العميل') : null),
+          o.presence && presenceText[o.presence] ? h('span', { class: 'fp-presence ' + presenceCls[(o.postponed && o.presence === 'present') ? 'absent' : o.presence], role: 'status' }, presenceText[(o.postponed && o.presence === 'present') ? 'absent' : o.presence]) : (o.status === 'enroute' ? h('span', { class: 'fp-presence fp-pres-wait', role: 'status' }, 'بانتظار تأكيد العميل') : null),
           postBtn(o),
           payMode[o.id] ? [
             h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'pay-cash-' + o.id, onclick: function () { payMode[o.id] = false; setStatus(o.id, 'done', { status: 'paid', method: 'cash' }); } }, 'مدفوع كاش'),
@@ -3470,6 +3470,19 @@ function renderOps(mode) {
       paySel.value = '';
       var payLocked = o.payStatus === 'paid' && !!o.payMethod && !(session && session.user && session.user.role === 'admin');
       var _invp = opsInvParts(o);
+      if (can('orders') && o.rep && (o.status === 'inprogress' || o.status === 'enroute' || o.status === 'arrived')) {
+        extra.push(h('div', { class: 'fp-actions' }, h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'opspost-' + o.id, onclick: function (e) {
+          var btn = e.currentTarget; if (btn.disabled) return; btn.disabled = true;
+          var on = !o.postponed, prev = o.postponed; o.postponed = on; draw();
+          call('order_postpone_ops', { order_id: o.id, on: on ? '1' : '' }).then(function (r) {
+            if (!r.ok) {
+              if (r.error === 'unauthorized') { session = null; return render(); }
+              o.postponed = prev; draw();
+              msg.appendChild(h('div', { class: 'fp-error', role: 'alert' }, P('تعذر التأجيل: ', 'Could not postpone: ') + (r.error === 'network' ? netMsg(r) : r.error === 'present' ? P('العميل أكد تواجده', 'The customer confirmed presence') : r.error === 'forbidden' ? P('غير مصرح', 'Not allowed') : r.error)));
+            } else load();
+          });
+        } }, o.postponed ? '↩ ' + P('إرجاع الطلب لقائمة الفني', 'Return to technician orders') : '⏸ ' + P('تأجيل للفني', 'Postpone for technician'))));
+      }
       extra.push(h('div', { class: 'fp-actions' }, payLocked ? h('span', { class: 'fp-presence fp-pres-ok', role: 'status', 'data-testid': 'paylock-' + o.id }, '🔒 ' + P('طرق الدفع: ', 'Payment methods: ') + payText(o)) : paySel, _invp[0], _invp[1]));
       if (o.status === 'new') extra.unshift(h('div', { class: 'fp-actions' }, h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'inprog-' + o.id, onclick: function (e) { toInProgress(o.id, e.currentTarget); } }, 'تحويل إلى جاري التنفيذ')));
       if (o.status !== 'canceled' && o.status !== 'done') extra.splice(o.status === 'new' ? 1 : 0, 0, dangerRow(o));
