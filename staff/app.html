@@ -1474,7 +1474,7 @@ function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 var __ordCache = null;
 function call(action, data) {
   var payload = Object.assign({ action: action, token: (session && session.token) || '' }, data || {});
-  if (['list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
+  if (['list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_loc_me', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
   return new Promise(function (res0) {
     var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: r.orders }; sset('ctc_oc', __ordCache); } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: r.orders }; sset('ctc_oc', __ordCache); } res0(r); };
     if (window.google && google.script && google.script.run) {
@@ -2523,6 +2523,41 @@ function startBeat() {
   document.addEventListener('visibilitychange', function () { ping(document.hidden ? 'off' : 'on'); });
   window.addEventListener('pagehide', function () { ping('off'); });
   setTimeout(function () { ping('on'); }, 6000);
+  trkGuardStart();
+}
+var TRK_WARN_S = 300, TRK_ALERT_S = 600, trkLostEl = null, trkGuardOn = false;
+function trkDuty() { var hh = Number(new Date(Date.now() + 3 * 3600000).toISOString().slice(11, 13)); return hh >= 8 && hh < 20; }
+function trkPushNative() {
+  try { if (window.CarTechNative && session && session.token && session.user && session.user.role === 'rep') window.CarTechNative.setSession(session.token); } catch (e) {}
+}
+function trkCheck() {
+  if (!window.CarTechNative || !session || !session.token || !session.user || session.user.role !== 'rep') return;
+  trkPushNative();
+  if (!trkDuty()) { if (trkLostEl) trkLostEl.style.display = 'none'; return; }
+  call('rep_loc_me').then(function (r) {
+    if (!trkLostEl || !r) return;
+    if (!r.ok) { if (r.error === 'unauthorized') { trkLostEl.style.display = ''; clear(trkLostEl); trkLostEl.appendChild(h('b', null, '⚠ انتهت جلسة تسجيل الدخول. سجّل خروجاً ثم دخولاً ليعود التتبع.')); } return; }
+    var s = r.age_s;
+    if (s !== null && s !== undefined && s <= TRK_WARN_S) { trkLostEl.style.display = 'none'; return; }
+    var mm = (s === null || s === undefined) ? null : Math.round(s / 60);
+    clear(trkLostEl); trkLostEl.style.display = '';
+    trkLostEl.appendChild(h('b', null, mm === null ? '⚠ لم يصل موقعك للمركز اليوم.' : '⚠ لم يصل موقعك للمركز منذ ' + (mm >= 60 ? Math.floor(mm / 60) + ' س' : mm + ' د') + '.'));
+    trkLostEl.appendChild(h('div', null, h('button', { type: 'button', class: 'fp-btn fp-main fp-lockgo', 'data-testid': 'loc-retry', onclick: function (e) { trkRetry(e.currentTarget); } }, 'تفعيل الموقع مرة أخرى')));
+  });
+}
+function trkRetry(btn) {
+  trkPushNative();
+  try { if (navigator.geolocation) navigator.geolocation.getCurrentPosition(function () {}, function () {}, { enableHighAccuracy: true, timeout: 20000 }); } catch (e) {}
+  if (btn) { btn.disabled = true; btn.textContent = 'جارٍ التفعيل...'; setTimeout(function () { btn.disabled = false; btn.textContent = 'تفعيل الموقع مرة أخرى'; }, 45000); }
+  setTimeout(trkCheck, 40000);
+}
+function trkGuardStart() {
+  if (trkGuardOn) return; trkGuardOn = true;
+  trkPushNative();
+  setInterval(trkCheck, 60000);
+  setTimeout(trkCheck, 20000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { trkPushNative(); setTimeout(trkCheck, 1500); } });
+  window.addEventListener('focus', trkPushNative);
 }
 function renderRep() {
   startBeat();
@@ -2533,6 +2568,7 @@ function renderRep() {
   var payMode = {};
   var ntf = notifier(function () { return true; }, function (o) { ntf.seen(o.id); if (!scrollToOrder(o.id)) { pendingScroll = o.id; load(); } }, function (n) { return n === 1 ? 'أُسند إليك طلب جديد' : 'أُسند إليك ' + n + ' طلبات جديدة'; }, { alarm: true });
   var locHelp = h('div', { class: 'fp-lochelp', role: 'alert', style: 'display:none' });
+  trkLostEl = h('div', { class: 'fp-lochelp fp-lost', role: 'alert', style: 'display:none', 'data-testid': 'loc-lost' });
   var locBtn = h('button', { type: 'button', class: 'fp-btn fp-locbtn', 'data-testid': 'loc-enable', onclick: function () { locAct(); } });
   function locAct() {
     if (repGeo.state === 'ok') { locHelp.style.display = 'none'; return; }
@@ -2657,7 +2693,7 @@ function renderRep() {
       ntf.check(allO);
       if (pendingScroll) { var t = pendingScroll; pendingScroll = null; scrollToOrder(t); }
   }
-  shell([logos('fp-toplogos'), bar('طلبات فني التقدير'), userbar(load, h('span', null, locBtn, ' ', alertBtn, ' ', ntf.el)), locHelp, tabsEl, trkNote, list, msg]); load();
+  shell([logos('fp-toplogos'), bar('طلبات فني التقدير'), userbar(load, h('span', null, locBtn, ' ', alertBtn, ' ', ntf.el)), locHelp, trkLostEl, tabsEl, trkNote, list, msg]); load();
   startPoll(function () {
     call('list_orders').then(function (r) {
       if (!r.ok) { if (r.error === 'unauthorized') { session = null; return render(); } return; }
@@ -2986,11 +3022,13 @@ function renderOps(mode) {
       + '@keyframes lcblink{0%,100%{opacity:0}50%{opacity:.95}}'
       + '@keyframes lcin{from{transform:translateY(120%);opacity:0}to{transform:translateY(0);opacity:1}}'
       + '@keyframes lcout{from{transform:translateY(0);opacity:1}to{transform:translateY(-120%);opacity:0}}'
-      + '.lc-age{font-size:12px;font-weight:600;color:#000;margin-top:2px;padding-inline-start:2px}';
+      + '.lc-age{font-size:12px;font-weight:600;color:#000;margin-top:2px;padding-inline-start:2px}'
+      + '.lc-age.warn{color:#b26a00}.lc-age.lost{color:#b3261e}'
+      + '.lc-lost{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#fdecea;border:1px solid #f1b5af;color:#b3261e;font-size:12.5px;font-weight:700;line-height:1.6}';
     document.head.appendChild(st);
   })();
   function locAge(s) { if (s === null || s === undefined) return 'لا يوجد موقع بعد'; if (s < 90) return 'الآن'; var mm = Math.round(s / 60); if (mm < 60) return 'قبل ' + mm + ' د'; var hh = Math.floor(mm / 60); return 'قبل ' + hh + ' س'; }
-  var lcCards = {}, lcHead = null, lcGrid = null;
+  var lcCards = {}, lcHead = null, lcGrid = null, lcLost = null;
   function lcSetDistrict(c, txt, animate) {
     var label = txt ? 'حي ' + txt : 'لا يوجد حي';
     if (c.cur === label) return;
@@ -3005,10 +3043,10 @@ function renderOps(mode) {
   function drawLoc(list) {
     if (!lcHead) {
       lcHead = h('div', { class: 'lc-head' }, h('div', { class: 'lc-title' }, 'مواقع الفنيين'), h('div', { class: 'lc-pill' }, '—'));
-      lcGrid = h('div', { class: 'lc-grid' });
-      clear(locBox); locBox.appendChild(lcHead); locBox.appendChild(lcGrid);
+      lcGrid = h('div', { class: 'lc-grid' }); lcLost = h('div', { class: 'lc-lost', role: 'alert', 'data-testid': 'rep-lost', style: 'display:none' });
+      clear(locBox); locBox.appendChild(lcHead); locBox.appendChild(lcLost); locBox.appendChild(lcGrid);
     }
-    var live = 0, first = !Object.keys(lcCards).length;
+    var live = 0, first = !Object.keys(lcCards).length, lostNames = [], duty = trkDuty();
     list.forEach(function (r) {
       var fresh = r.age_s !== null && r.age_s !== undefined && r.age_s <= 600, mid = !fresh && r.age_s !== null && r.age_s !== undefined && r.age_s <= 1800;
       if (fresh) live++;
@@ -3024,10 +3062,14 @@ function renderOps(mode) {
         lcCards[r.user_id] = c; lcGrid.appendChild(c.card);
       }
       c.dot.className = 'lc-dot' + (fresh ? ' on' : mid ? ' mid' : ''); c.top.className = 'lc-top ' + (fresh ? 'g' : mid ? 'a' : 'b');
-      c.age.textContent = locAge(r.age_s);
+      var ag = r.age_s, isLost = duty && (ag === null || ag === undefined || ag > TRK_ALERT_S), isWarn = duty && !isLost && ag > TRK_WARN_S;
+      if (isLost) lostNames.push(r.name || '—');
+      c.age.className = 'lc-age' + (isLost ? ' lost' : isWarn ? ' warn' : '');
+      c.age.textContent = (isLost || isWarn ? '⚠ ' : '') + locAge(r.age_s);
       lcSetDistrict(c, r.district, !first); if (c.el) c.el.classList.toggle('lc-mv', !!r.moving);
     });
     lcHead.lastChild.textContent = live + ' نشط من ' + list.length;
+    if (lcLost) { if (lostNames.length) { lcLost.style.display = ''; lcLost.textContent = '⚠ لا يصل موقع من: ' + lostNames.join('، ') + ' (أكثر من 10 دقائق أثناء الدوام). قد يكون التتبع متوقفاً على جواله.'; } else lcLost.style.display = 'none'; }
   }
   function loadLoc() {
     if (!locBox.isConnected && locBox.__t) { clearInterval(locBox.__t); return; }
