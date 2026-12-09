@@ -1903,7 +1903,7 @@ function openDrawer(items, current) {
   document.body.appendChild(drawerEl);
 }
 var PERM_DEF = { admin: ['orders', 'reps', 'analysis', 'users', 'bookings', 'invoices'], ops: ['orders', 'reps', 'analysis', 'bookings', 'invoices'], finance: ['finance'], rep: [] };
-var PERM_LABELS = [['orders', 'إدارة العمليات'], ['reps', 'فنيو التقدير'], ['analysis', 'التحليل اليومي'], ['users', 'المستخدمين'], ['bookings', 'الحجوزات'], ['invoices', 'الفواتير'], ['audit', 'سجل الإجراءات (الكامل)'], ['audit_last', 'سطر آخر إجراء'], ['audit_filter', 'فلتر الموظفين'], ['audit_call', 'مؤشر الاتصال'], ['arch_search', 'البحث في الأرشيف'], ['finance', 'المالية (سجل الدفع)']];
+var PERM_LABELS = [['orders', 'إدارة العمليات'], ['reps', 'فنيو التقدير'], ['analysis', 'التحليل اليومي'], ['users', 'المستخدمين'], ['bookings', 'الحجوزات'], ['invoices', 'الفواتير'], ['audit', 'سجل الإجراءات (الكامل)'], ['audit_last', 'سطر آخر إجراء'], ['audit_filter', 'فلتر الموظفين'], ['audit_call', 'مؤشر الاتصال'], ['arch_search', 'البحث في الأرشيف'], ['finance', 'المالية (سجل الدفع)'], ['tracklog', 'سجل الأحياء']];
 var RES_LABELS = { dismissed: 'محذوفة', review: 'ملتبس — أكثر من طلب', no_order: 'لا يوجد طلب مطابق', no_phone: 'بدون جوال سعودي', pdf_failed: 'فشل جلب PDF', would_link: 'مطابقة فريدة (معاينة)', linked: 'رُبطت' };
 var SECT_LABELS = { ops: 'إدارة العمليات', reps: 'فنيو التقدير', analysis: 'التحليل اليومي', users: 'المستخدمين', invoices: 'الفواتير', finance: 'المالية', archive: 'الأرشيف' };
 function permsOf(u) {
@@ -2678,6 +2678,45 @@ function renderOps(mode) {
   var filter = 'all', reps = null, repsErr = '', all = [], pick = {}, period = mode === 'analysis' ? 'today' : 'all';
   var statsEl = h('div', { class: 'fp-stats' });
   var anaEl = h('div', { class: 'ra-wrap' });
+  // ---- technician district visit log (analysis, tracklog permission only) ----
+  var vlBox = null, vlSt = {day: '', uid: '', rows: null, techs: [], totals: [], err: '', busy: false};
+  function vlTime(s) { return s ? String(s).slice(11, 16) : ''; }
+  function vlDur(m) { return m >= 60 ? Math.floor(m / 60) + P('س ', 'h ') + (m % 60) + P('د', 'm') : m + P('د', 'm'); }
+  function vlLoad() {
+    vlSt.busy = true; vlDraw();
+    call('visit_log', { from: vlSt.day, to: vlSt.day, user_id: vlSt.uid }).then(function (r) {
+      vlSt.busy = false;
+      if (r && r.ok) { vlSt.rows = r.rows || []; vlSt.totals = r.totals || []; if (!vlSt.uid) vlSt.techs = r.techs || vlSt.techs; vlSt.err = ''; } else vlSt.err = P('تعذر تحميل السجل', 'Could not load the log');
+      vlDraw();
+    });
+  }
+  function vlDraw() {
+    clear(vlBox);
+    vlBox.appendChild(h('div', { class: 'ra-head' }, h('h3', null, P('سجل دخول وخروج الفنيين من الأحياء', 'Technician district visit log')), h('small', null, P('كل زيارة تُحفظ بوقت الدخول والخروج، حتى لو تكرر الحي', 'Every visit is kept with entry and exit time, even for repeat visits'))));
+    var dayIn = h('input', { type: 'date', value: vlSt.day, onchange: function () { vlSt.day = this.value; vlLoad(); } });
+    var sel = h('select', { onchange: function () { vlSt.uid = this.value; vlLoad(); } }, h('option', { value: '' }, P('كل الفنيين', 'All technicians')), vlSt.techs.map(function (t) { var o = h('option', { value: t.user_id }, t.name); if (t.user_id === vlSt.uid) o.selected = true; return o; }));
+    vlBox.appendChild(h('div', { class: 'ra-dates' }, dayIn, sel));
+    if (vlSt.busy) { vlBox.appendChild(h('div', { class: 'fp-empty' }, P('جاري التحميل...', 'Loading...'))); return; }
+    if (vlSt.err) { vlBox.appendChild(h('div', { class: 'fp-error', role: 'alert' }, vlSt.err)); return; }
+    var rows = vlSt.rows || [];
+    if (!rows.length) { vlBox.appendChild(h('div', { class: 'fp-empty' }, P('لا توجد زيارات مسجلة في هذا اليوم', 'No visits logged for this day'))); }
+    else {
+      vlBox.appendChild(h('div', { class: 'vl-tot' }, vlSt.totals.map(function (t) { return h('span', { class: 'vl-chip' }, t.district + ' · ' + vlDur(t.mins)); })));
+      vlBox.appendChild(h('div', { class: 'vl-list' }, rows.map(function (r) {
+        var open = r.status === 'open', lost = r.exit_kind === 'انقطع' || r.exit_kind === 'انتهى الدوام';
+        var exitTxt = open ? P('داخل الحي الآن', 'In district now') : (lost ? P('انقطع', 'Signal lost') + (r.exit ? ' (' + vlTime(r.exit) + '~)' : '') : vlTime(r.exit));
+        return h('div', { class: 'vl-row' + (lost ? ' vl-lost' : '') + (open ? ' vl-open' : ''), 'data-testid': 'visit-' + r.visit_id },
+          h('div', { class: 'vl-nm' }, r.name), h('div', { class: 'vl-d' }, r.district),
+          h('div', { class: 'vl-t' }, P('دخول ', 'In ') + vlTime(r.entry) + (r.entry_kind === 'أول إشارة' ? '~' : '')), h('div', { class: 'vl-t' }, P('خروج ', 'Out ') + exitTxt), h('div', { class: 'vl-m' }, vlDur(r.mins)));
+      })));
+    }
+    vlBox.appendChild(h('div', { class: 'ra-note' }, P('الوقت تقريبي بحدود نصف دقيقة. علامة (~) تعني أن الدخول أو الخروج غير مؤكد لأن الإشارة انقطعت. لا تُحفظ إحداثيات، فقط الفني والحي والأوقات. يُحذف السجل بعد 10 أيام.', 'Times are within about half a minute. (~) means entry or exit is not exact because the signal was lost. No coordinates are stored. Records are deleted after 10 days.')));
+  }
+  function visitLogBox() {
+    if (!vlBox) { vlBox = h('div', { class: 'ra-wrap vl-wrap' }); vlSt.day = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10); var st = document.createElement('style'); st.textContent = '.vl-wrap{margin-top:14px}.vl-tot{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.vl-chip{background:#eef4fb;border-radius:999px;padding:3px 10px;font-size:12px}.vl-list{display:flex;flex-direction:column;gap:6px}.vl-row{display:grid;grid-template-columns:1.2fr 1.2fr 1fr 1.3fr .6fr;gap:6px;align-items:center;background:#fff;border:1px solid #e6edf5;border-radius:12px;padding:8px 10px;font-size:13px}.vl-row.vl-lost{border-color:#e8c98a;background:#fffaf0}.vl-row.vl-open{border-color:#9fd3b5}.vl-nm{font-weight:700}.vl-m{text-align:end;color:#5b6b7b}'; document.head.appendChild(st); vlLoad(); }
+    return vlBox;
+  }
+
   var arcBox = h('details', { class: 'ra-arc', 'data-testid': 'arc-box' });
   (function () {
     if (!can('arch_search')) { arcBox.style.display = 'none'; return; }
@@ -2840,6 +2879,7 @@ function renderOps(mode) {
       h('div', null, h('b', null, (t.canceled || 0) + (t.damage || 0)), h('span', null, P('ملغي / ضرر', 'Canceled / damage')))));
     if (!(d.reps || []).length) anaEl.appendChild(h('div', { class: 'fp-empty' }, P('لا توجد طلبات مسندة لفنيين في هذه الفترة', 'No assigned orders in this period')));
     else anaEl.appendChild(h('div', { class: 'ra-list' }, d.reps.map(raCard)));
+    if (can('tracklog')) anaEl.appendChild(visitLogBox());
     anaEl.appendChild(h('div', { class: 'ra-note' }, P('المدد ومؤشر الاتصال تعتمد على سجل الإجراءات، وتشمل الطلبات المسجلة منذ ', 'Durations and call tracking rely on the audit log and cover orders recorded since ') + (d.audit_since || '—') + P('. الطلبات الأقدم تظهر فيها «—». الرقم بين القوسين هو عدد الطلبات المحتسبة.', '. Older orders show "—". The number in brackets is the orders counted.') + (t.unassigned ? ' ' + P('طلبات بلا فني في الفترة: ', 'Unassigned orders in the period: ') + t.unassigned : '')));
   }
 
