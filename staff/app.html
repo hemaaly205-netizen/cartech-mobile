@@ -5415,7 +5415,7 @@ function renderImportUpload() {
   if (!can('orders') || !can('import')) { tab = 'ops'; return render(); }
   stopPoll(); closeDrawer();
   var __oldIb = document.getElementById('ops-import-btn'); if (__oldIb) __oldIb.remove();
-  var HEADS = ['الجوال', 'الاسم', 'مصدر الحادث', 'رقم الحادث', 'الحي', 'نوع الخدمة', 'وزن المركبة', 'سنة الموديل', 'نسبة التحمل', 'التاريخ المفضل', 'صورة الاستمارة', 'صور الضرر', 'خطاب الشرطة'];
+  var HEADS = ['الجوال', 'الاسم', 'مصدر الحادث', 'رقم الحادث', 'الحي', 'نوع الخدمة', 'وزن المركبة', 'سنة الموديل', 'نسبة التحمل', 'التاريخ المفضل', 'صورة الاستمارة', 'صور الضرر', 'خطاب الشرطة', 'موقع العميل (اختياري)'];
   var matrix = null, photoFiles = [], busy = false;
   var out = h('div', { role: 'status', 'aria-live': 'polite', style: 'margin:10px 0' });
   var tblBox = h('div', { style: 'overflow-x:auto;margin:10px 0' });
@@ -5440,7 +5440,7 @@ function renderImportUpload() {
     var w = x.read(buf, { type: 'array', cellFormula: true, sheets: 0, sheetRows: 103 }), s = w.Sheets[w.SheetNames[0]];
     if (!s || !s['!ref']) throw Error('الورقة الأولى فارغة');
     var range = x.utils.decode_range(s['!fullref'] || s['!ref']);
-    if (range.e.r > 100 || range.e.c >= 13) throw Error('تجاوز الملف 100 صف أو فيه أعمدة إضافية');
+    if (range.e.r > 100 || range.e.c >= 14) throw Error('تجاوز الملف 100 صف أو فيه أعمدة إضافية');
     Object.keys(s).forEach(function (k) { if (k.charAt(0) !== '!' && (s[k].f || s[k].F || s[k].l)) throw Error('احذف الصيغ والروابط من ورقة الطلبات'); });
     return x.utils.sheet_to_json(s, { header: 1, raw: false, defval: '', blankrows: true });
   }
