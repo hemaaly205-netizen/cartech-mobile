@@ -1506,7 +1506,7 @@ function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 var __ordCache = null;
 function call(action, data) {
   var payload = Object.assign({ action: action, token: (session && session.token) || '' }, data || {});
-  if (['list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_loc_me', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
+  if (['rep_daily_stats', 'list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_loc_me', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
   return new Promise(function (res0) {
     var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: r.orders }; sset('ctc_oc', __ordCache); } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: r.orders }; sset('ctc_oc', __ordCache); } res0(r); };
     if (window.google && google.script && google.script.run) {
@@ -2637,6 +2637,29 @@ function renderRep() {
   var list = h('div', { class: 'fp-body fp-orders' }, h('div', { class: 'fp-count' }, 'جاري التحميل...'));
   var msg = h('div', { class: 'fp-foot' });
   var shownOrders = [];
+  var dailyStyle = h('style', null, '.fp-repdaily{margin:0 0 2px;padding:8px 10px;border:1px solid #d9e7e3;border-radius:12px;background:#f4faf8;color:#123d36}.fp-repdaily-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:5px;font-size:13px;font-weight:700}.fp-repdaily-head small{font-size:11px;color:#4d655f;font-weight:400}.fp-repdaily-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin:0}.fp-repdaily-item{text-align:center;min-width:0;font-size:11px;line-height:1.35}.fp-repdaily-item:nth-child(3){border-inline-start:1px solid #d2e1dd}.fp-repdaily-item dd{margin:1px 0 0;font-size:17px;line-height:1.2;font-weight:750;color:#075e54;font-variant-numeric:tabular-nums}');
+  var daily = h('section', { class: 'fp-repdaily', 'aria-labelledby': 'repdaily-title' });
+  var dailyCounts = null, dailyDrawn = '', dailyErr = false, dailySeq = 0;
+  function drawDaily() {
+    var key = JSON.stringify(dailyCounts) + '|' + dailyErr;
+    if (key === dailyDrawn) return;
+    dailyDrawn = key;
+    clear(daily);
+    daily.appendChild(h('div', { class: 'fp-repdaily-head' }, h('b', { id: 'repdaily-title' }, P('تحليل اليوم', 'Today’s activity')), h('small', null, dailyErr ? P('تعذر التحديث', 'Could not refresh') : dailyCounts ? P('تم التقدير', 'Appraised') : P('بانتظار التحديث', 'Awaiting refresh'))));
+    daily.appendChild(h('dl', { class: 'fp-repdaily-grid' }, [['regular', P('عادية', 'Regular')], ['premium', P('مميزة', 'Premium')], ['traffic', P('مرور', 'Traffic')], ['police', P('شرطة', 'Police')], ['najm', P('نجم', 'Najm')]].map(function (x) {
+      return h('div', { class: 'fp-repdaily-item' }, h('dt', null, x[1]), h('dd', { 'data-metric': x[0] }, dailyCounts ? String(dailyCounts[x[0]]) : '–'));
+    })));
+  }
+  function loadDaily() {
+    var seq = ++dailySeq;
+    call('rep_daily_stats').then(function (r) {
+      if (seq !== dailySeq || !daily.isConnected) return;
+      dailyErr = !r.ok || !r.counts;
+      dailyCounts = dailyErr ? null : r.counts;
+      drawDaily();
+    });
+  }
+  drawDaily();
   var view = 'orders', tabsEl = h('div', { class: 'fp-tabs' }), pend = {}, lastRaw = null, lastErr = '';
   var payMode = {};
   var ntf = notifier(function () { return true; }, function (o) { ntf.seen(o.id); if (!scrollToOrder(o.id)) { pendingScroll = o.id; load(); } }, function (n) { return n === 1 ? 'أُسند إليك طلب جديد' : 'أُسند إليك ' + n + ' طلبات جديدة'; }, { alarm: true, voice: voiceAssign });
@@ -2729,6 +2752,7 @@ function renderRep() {
     });
   }
   function load() {
+    loadDaily();
     loadOrders(null, function (err, orders) {
       (orders || []).forEach(function (o) { if (pend.hasOwnProperty(o.id)) o.postponed = pend[o.id]; });
       lastErr = err; lastRaw = orders; draw(err, orders);
@@ -2766,8 +2790,9 @@ function renderRep() {
       ntf.check(allO);
       if (pendingScroll) { var t = pendingScroll; pendingScroll = null; scrollToOrder(t); }
   }
-  shell([logos('fp-toplogos'), bar('طلبات فني التقدير'), userbar(load, h('span', null, locBtn, ' ', alertBtn, ' ', ntf.el)), locHelp, trkLostEl, tabsEl, trkNote, list, msg]); load();
+  shell([logos('fp-toplogos'), bar('طلبات فني التقدير'), userbar(load, h('span', null, locBtn, ' ', alertBtn, ' ', ntf.el)), locHelp, trkLostEl, tabsEl, dailyStyle, daily, trkNote, list, msg]); load();
   startPoll(function () {
+    loadDaily();
     call('list_orders').then(function (r) {
       if (!r.ok) { if (r.error === 'unauthorized') { session = null; return render(); } return; }
       var fresh = r.orders.map(toOrder).filter(function (o) { return o.status !== 'new' && o.status !== 'canceled'; });
