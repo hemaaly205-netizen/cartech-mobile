@@ -1939,7 +1939,7 @@ function openDrawer(items, current) {
   document.body.appendChild(drawerEl);
 }
 var PERM_DEF = { admin: ['orders', 'reps', 'analysis', 'users', 'bookings', 'invoices'], ops: ['orders', 'reps', 'analysis', 'bookings', 'invoices'], finance: ['finance'], rep: [] };
-var PERM_LABELS = [['orders',  ['reps', 'فنيو التقدير'], ['analysis', 'التحليل اليومي'], ['users', 'المستخدمين'], ['bookings', 'الحجوزات'], ['invoices', 'الفواتير'], ['audit', 'سجل الإجراءات (الكامل)'], ['audit_last', 'سطر آخر إجراء'], ['audit_filter', 'فلتر الموظفين'], ['audit_call', 'مؤشر الاتصال'], ['arch_search', 'البحث في الأرشيف'], ['finance', 'المالية (سجل الدفع)'], ['tracklog', 'سجل الأحياء'], ['import', 'رفع طلبات Excel']];
+var PERM_LABELS=[['orders','إدارة العمليات'],['queue_order','ترتيب زيارات الفني'],['reps', 'فنيو التقدير'], ['analysis', 'التحليل اليومي'], ['users', 'المستخدمين'], ['bookings', 'الحجوزات'], ['invoices', 'الفواتير'], ['audit', 'سجل الإجراءات (الكامل)'], ['audit_last', 'سطر آخر إجراء'], ['audit_filter', 'فلتر الموظفين'], ['audit_call', 'مؤشر الاتصال'], ['arch_search', 'البحث في الأرشيف'], ['finance', 'المالية (سجل الدفع)'], ['tracklog', 'سجل الأحياء'], ['import', 'رفع طلبات Excel']];
 var RES_LABELS = { dismissed: 'محذوفة', review: 'ملتبس — أكثر من طلب', no_order: 'لا يوجد طلب مطابق', no_phone: 'بدون جوال سعودي', pdf_failed: 'فشل جلب PDF', would_link: 'مطابقة فريدة (معاينة)', linked: 'رُبطت' };
 var SECT_LABELS = { import: 'رفع طلبات', ops: 'إدارة العمليات', reps: 'فنيو التقدير', analysis: 'التحليل اليومي', users: 'المستخدمين', invoices: 'الفواتير', finance: 'المالية', archive: 'الأرشيف' };
 function permsOf(u) {
