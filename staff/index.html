@@ -104,7 +104,7 @@
     var s = getLS(); if (parseSess(s)) return cb(parseSess(s), 'LS');
     s = getCK(); if (parseSess(s)) return cb(parseSess(s), 'CK');
     var done = false;
-    var to = setTimeout(function () { if (!done) { done = true; cb(null, 'none'); } }, 1200);
+    var to = setTimeout(function () { if (!done) { done = true; cb(null, 'none'); } }, 350);
     getIDB(function (s2) { if (done) return; done = true; clearTimeout(to); var p = parseSess(s2); cb(p, p ? 'IDB' : 'none'); });
   }
   function readAny(cb) {
