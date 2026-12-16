@@ -1,5 +1,5 @@
 /* CarTech Staff PWA - app shell cache */
-var CACHE = 'ctc-staff-v14';
+var CACHE = 'ctc-staff-v15';
 var SHELL = [
   './',
   './index.html',
@@ -21,7 +21,7 @@ self.addEventListener('activate', function (e) {
 });
 self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
-  if (e.request.method === 'GET' && url.searchParams.get('paneljs') === '1') { e.respondWith(caches.open(CACHE).then(function (c) { return c.match('paneljs').then(function (m) { var net = fetch(e.request).then(function (r) { if (r) c.put('paneljs', r.clone()); return r; }).catch(function () { return m; }); if (m) { e.waitUntil(net.catch(function () {})); return m; } return net; }); })); return; } if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (e.request.method === 'GET' && url.searchParams.get('paneljs') === '1') { e.respondWith(caches.open(CACHE).then(function (c) { return c.match(url.searchParams.get('staffQueueGuard') === '1' ? 'paneljs-staff-guard-v1' : 'paneljs').then(function (m) { var net = fetch(e.request).then(function (r) { if (r) c.put(url.searchParams.get('staffQueueGuard') === '1' ? 'paneljs-staff-guard-v1' : 'paneljs', r.clone()); return r; }).catch(function () { return m; }); if (m) { e.waitUntil(net.catch(function () {})); return m; } return net; }); })); return; } if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (e.request.mode === 'navigate') {
     // Cache first for an instant shell; refresh in the background for the next open.
     // Key by pathname so ?page=app&tab=..&ws=.. never misses and never stores the session token.
