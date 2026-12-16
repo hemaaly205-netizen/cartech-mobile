@@ -1,8 +1,9 @@
 /* CarTech Staff PWA - app shell cache */
-var CACHE = 'ctc-staff-v8';
+var CACHE = 'ctc-staff-v9';
 var SHELL = [
   './',
   './index.html',
+  './app.html',
   './manifest.webmanifest',
   './icons/icon-192-s4.png',
   './icons/icon-512-s4.png',
@@ -22,13 +23,20 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (e.request.mode === 'navigate') {
-    // network first, shell fallback
+    // Cache first for an instant shell; refresh in the background for the next open.
+    // Key by pathname so ?page=app&tab=..&ws=.. never misses and never stores the session token.
+    var key = url.pathname;
     e.respondWith(
-      fetch(e.request).then(function (r) {
-        var copy = r.clone();
-        caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
-        return r;
-      }).catch(function () { return caches.match(e.request).then(function (m) { return m || caches.match('./index.html'); }); })
+      caches.open(CACHE).then(function (c) {
+        return c.match(key).then(function (m) {
+          var net = fetch(e.request).then(function (r) {
+            if (r && r.ok) c.put(key, r.clone());
+            return r;
+          }).catch(function () { return m || c.match('./index.html'); });
+          if (m) { e.waitUntil(net.catch(function () {})); return m; }
+          return net;
+        });
+      })
     );
     return;
   }
@@ -42,4 +50,3 @@ self.addEventListener('fetch', function (e) {
     })
   );
 });
-
