@@ -5453,15 +5453,24 @@ function renderImportUpload() {
   });
   var saveBtn = h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'imp-commit', disabled: true }, 'حفظ ورفع');
   function readData(f) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = rej; r.readAsDataURL(f); }); }
-  function parser() {
+  var xlsxLoader = null;
+  async function parser() {
     if (window.XLSX && window.XLSX.version === '0.20.3') return window.XLSX;
-    var src = document.getElementById('xlsx-lib-src'); if (!src) throw Error('المكتبة غير متاحة');
-    (0, eval)(src.textContent);
-    if (!window.XLSX || window.XLSX.version !== '0.20.3') throw Error('المكتبة غير متاحة');
-    return window.XLSX;
+    if (!window.__ctcLoadXlsx) {
+      if (!xlsxLoader) xlsxLoader = new Promise(function(resolve, reject) {
+        var sc = document.createElement('script');
+        sc.src = './xlsx-lib.js';
+        sc.onload = resolve;
+        sc.onerror = function() { sc.remove(); reject(Error('Could not load the Excel reader')); };
+        document.head.appendChild(sc);
+      }).catch(function() { xlsxLoader = null; throw Error('\u062a\u0639\u0630\u0631 \u062a\u062d\u0645\u064a\u0644 \u0642\u0627\u0631\u0626 Excel. \u062a\u062d\u0642\u0642 \u0645\u0646 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0648\u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649'); });
+      await xlsxLoader;
+    }
+    if (typeof window.__ctcLoadXlsx !== 'function') throw Error('Excel reader is unavailable');
+    return window.__ctcLoadXlsx();
   }
-  function bookRows(buf) {
-    var x = parser(), b = new Uint8Array(buf);
+  async function bookRows(buf) {
+    var x = await parser(), b = new Uint8Array(buf);
     if (b[0] !== 80 || b[1] !== 75 || b[2] !== 3 || b[3] !== 4) throw Error('ارفع ملف Excel بصيغة xlsx');
     var w = x.read(buf, { type: 'array', cellFormula: true, sheets: 0, sheetRows: 103 }), s = w.Sheets[w.SheetNames[0]];
     if (!s || !s['!ref']) throw Error('الورقة الأولى فارغة');
@@ -5475,21 +5484,23 @@ function renderImportUpload() {
     if (!matrix) return;
     var headRow = h('tr', null, HEADS.map(function (t) { return h('th', { style: 'border:1px solid #ccc;padding:4px 6px;background:#f3f6f5;white-space:nowrap' }, t); }));
     var rows = matrix.slice(1).filter(function (r) { return r.some(function (c) { return String(c || '').trim(); }); }).map(function (r) {
-      return h('tr', null, HEADS.map(function (_, j) { return h('td', { style: 'border:1px solid #ddd;padding:4px 6px;white-space:nowrap' }, String(r[j] || '')); }));
+      return h('tr', null, HEADS.map(function (_, j) { return h('td', { dir: j === 13 ? 'ltr' : null, style: 'border:1px solid #ddd;padding:4px 6px;white-space:nowrap' }, String(r[j] || '')); }));
     });
     if (!rows.length) { tblBox.appendChild(h('p', null, 'الملف ما فيه صفوف بيانات.')); return; }
     tblBox.appendChild(h('table', { style: 'border-collapse:collapse;font-size:13px', 'data-testid': 'imp-table' }, [headRow].concat(rows)));
   }
   function syncBtn() { saveBtn.disabled = busy || !matrix || !repSel.value; }
   book.addEventListener('change', async function () {
-    matrix = null; clear(tblBox); out.textContent = '';
-    var f = book.files[0]; if (!f) { syncBtn(); return; }
+    matrix = null; clear(tblBox); out.textContent = ''; syncBtn();
+    var f = book.files[0]; if (!f) return;
     try {
       if (!/\.xlsx$/i.test(f.name) || f.size > 300000) throw Error('الملف يتجاوز الحد المسموح (300 كيلوبايت، xlsx فقط)');
-      matrix = await bookRows(await f.arrayBuffer());
+      var parsedRows = await bookRows(await f.arrayBuffer());
+      if (book.files[0] !== f) return;
+      matrix = parsedRows;
       renderTable();
       out.textContent = 'راجع البيانات تحت عناوينها، اختر الفني، ثم اضغط «حفظ ورفع». لم يُحفظ شيء بعد.';
-    } catch (e) { out.textContent = 'تعذرت القراءة: ' + e.message; }
+    } catch (e) { if (book.files[0] !== f) return; out.textContent = 'تعذرت القراءة: ' + e.message; }
     syncBtn();
   });
   files.addEventListener('change', function () { photoFiles = Array.from(files.files); });
