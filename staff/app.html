@@ -5536,9 +5536,9 @@ function renderImportUpload() {
     out.appendChild(list);
   }
   shell([bar('رفع طلبات من Excel', sectDrawer('import')), h('div', { class: 'fp-body' },
-    h('p', null, 'ارفع ملف Excel واحد + صور الاستمارة/الضرر للصفوف. البيانات تظهر للمراجعة أولًا، ولا يُحفظ شيء إلا بعد «حفظ ورفع». لا يُرسل أي إشعار للعملاء.'),
+    h('p', null, 'ارفع ملف Excel واحد. أرفق صور الاستمارة والضرر إن وُجدت. البيانات تظهر للمراجعة أولًا، ولا يُحفظ شيء إلا بعد «حفظ ورفع». لا يُرسل أي إشعار للعملاء.'),
     h('label', { class: 'fp-label', for: 'imp-workbook' }, 'ملف الطلبات (xlsx)'), book,
-    h('label', { class: 'fp-label', for: 'imp-files' }, 'صور الاستمارة والضرر (PNG أو JPG)'), files,
+    h('label', { class: 'fp-label', for: 'imp-files' }, 'صور الاستمارة والضرر (اختياري، PNG أو JPG)'), files,
     h('label', { class: 'fp-label', for: 'imp-rep' }, 'الفني لجميع الطلبات'), repSel,
     tblBox, out,
     h('div', { style: 'display:flex;gap:8px;margin-top:10px' }, saveBtn,
