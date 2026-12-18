@@ -2354,10 +2354,44 @@ function repNoteEditor(o) {
   draw();
   return box;
 }
+// Called only when the exact existing registration thumbnail slot would be empty.
+// Deliberately no automatic network sweep, persistent cache, or token-in-URL fallback.
+function opsRegistrationCardSlot_(order) {
+  if (!ctcRegistrationTransport_()) return null;
+  if (!/^(ops|admin|rep)$/.test(session.user?.role || '') || !/^CTC-[0-9]{6}-[0-9]{3,7}$/.test(order.id)) return null;
+  const box=document.createElement('span');box.className='fp-reg-original-slot';box.dataset.slot='registration-original';
+  const btn=document.createElement('button');btn.type='button';btn.className='fp-btn';btn.textContent='صورة الاستمارة';
+  btn.setAttribute('aria-label','عرض صورة الاستمارة للطلب '+order.id);
+  const note=document.createElement('span');note.setAttribute('role','status');note.style.cssText='display:block;font-size:12px';
+  box.append(btn,note);
+  btn.addEventListener('click',()=>{
+    const owner=session;if(!owner?.token||btn.disabled)return;
+    btn.disabled=true;note.textContent='جاري تحميل صورة الاستمارة…';
+    ctcRegistrationCall_('card',{order_id:order.id}).then(r=>{
+      if(!box.isConnected||session!==owner)return;
+      const data=r?.data;
+      if(r?.ok&&r.order_id===order.id&&r.state==='present'&&typeof data==='string'&&/^data:image\/(jpeg|png);base64,/.test(data)){
+        const tile=document.createElement('button');tile.type='button';tile.style.cssText='border:0;padding:0;background:none;cursor:zoom-in';tile.setAttribute('aria-label','تكبير صورة الاستمارة');
+        const img=document.createElement('img');img.className='fp-thumb2';img.alt='صورة الاستمارة';img.src=data;tile.appendChild(img);
+        tile.addEventListener('click',()=>{
+          if(session!==owner)return;
+          const d=document.createElement('dialog'),full=document.createElement('img'),close=document.createElement('button');
+          d.setAttribute('aria-label','صورة الاستمارة');full.alt='صورة الاستمارة';full.src=data;full.style.cssText='display:block;max-width:85vw;max-height:80vh;object-fit:contain';
+          close.type='button';close.className='fp-btn';close.textContent='إغلاق';close.onclick=()=>d.close();d.append(full,close);d.addEventListener('close',()=>d.remove(),{once:true});document.body.appendChild(d);d.showModal();
+        });
+        btn.replaceWith(tile);note.textContent='';return;
+      }
+      note.textContent=r?.ok&&r.state==='missing'?'لا توجد استمارة محفوظة.':'تعذر عرض الاستمارة لهذا الطلب.';
+      btn.disabled=r?.ok&&r.state==='missing';
+    }).catch(()=>{if(box.isConnected&&session===owner){btn.disabled=false;note.textContent='تعذر قراءة الصورة. أعد المحاولة عند الحاجة.';}});
+  });
+  return box;
+}
+
 function orderCard(o, extra, compact) {
   var __c = h('div', { class: 'fp-card fp-ord fp-' + o.status, 'data-testid': 'order-' + o.id },
     h('div', { class: 'fp-cardtop' },
-      h('div', { class: 'fp-thumbs' }, o.photo ? h('img', { class: 'fp-thumb2', src: o.photo, alt: 'استمارة الحادث', style: 'cursor:zoom-in', tabindex: '0', role: 'button', onclick: function () { openViewer(o.id, 'reg', o.photo); } }) : null, o.letter ? h('img', { class: 'fp-thumb2', src: o.letter, alt: 'خطاب الشرطة', style: 'cursor:zoom-in', tabindex: '0', role: 'button', onclick: function () { openViewer(o.id, 'letter', o.letter); } }) : null, h('button', { type: 'button', class: 'fp-dmgbtn', style: 'font:600 12px sans-serif;padding:6px 8px;border-radius:8px;border:1px solid #0b3d2e;background:#fff;color:#0b3d2e;cursor:pointer', onclick: function (ev) { ev.stopPropagation(); openDamage(o.id); } }, 'صور الضرر')),
+      h('div', { class: 'fp-thumbs' }, o.photo ? h('img', { class: 'fp-thumb2', src: o.photo, alt: 'استمارة الحادث', style: 'cursor:zoom-in', tabindex: '0', role: 'button', onclick: function () { openViewer(o.id, 'reg', o.photo); } }) : (ctcRegistrationVisible_() ? opsRegistrationCardSlot_(o) : null), o.letter ? h('img', { class: 'fp-thumb2', src: o.letter, alt: 'خطاب الشرطة', style: 'cursor:zoom-in', tabindex: '0', role: 'button', onclick: function () { openViewer(o.id, 'letter', o.letter); } }) : null, h('button', { type: 'button', class: 'fp-dmgbtn', style: 'font:600 12px sans-serif;padding:6px 8px;border-radius:8px;border:1px solid #0b3d2e;background:#fff;color:#0b3d2e;cursor:pointer', onclick: function (ev) { ev.stopPropagation(); openDamage(o.id); } }, 'صور الضرر')),
       h('div', { class: 'fp-cardinfo' },
         h('b', null, tab === 'rep' ? waIcon(o) : null, o.incident ? 'حادث رقم ' + o.incident : 'حادث الشرطة (بدون رقم)'),
         h('div', { class: 'fp-det' },
@@ -5437,6 +5471,69 @@ function startLangObserver() {
 }
 
 // >>> رفع طلبات page (dedicated Operations page for Excel import; requires can('orders') && can('import')) — additive.
+// Reuse current static's body protocol only. Leave disabled until both installed surfaces are proved.
+function ctcRegistrationBodyEnabled_(){return false;}
+function ctcRegistrationVisible_(){return false;}
+function ctcRegistrationBodyTarget_(raw){
+  try{
+    const url=new URL(raw);
+    return url.origin==='https://script.google.com' && !url.username && !url.password && !url.search && !url.hash && /^\/macros\/s\/[A-Za-z0-9_-]{40,}\/(?:exec)$/.test(url.pathname) ? url.href : '';
+  }catch(_){return '';}
+}
+function ctcRegistrationTransport_(){
+  if(!ctcRegistrationVisible_())return null;
+  if(typeof session==='undefined'||!session?.token)return null;
+  if(typeof google!=='undefined'&&google?.script?.run)return 'native';
+  if(!ctcRegistrationBodyEnabled_()||typeof TEST_URL!=='string')return null;
+  return ctcRegistrationBodyTarget_(TEST_URL)?'post':null;
+}
+function ctcRegistrationCall_(kind,args){
+  const method={panel:'opsRegistrationV1',card:'opsRegistrationCardV1'}[kind];
+  const action={panel:'ctc_ops_registration_v1',card:'ctc_registration_card_v1'}[kind];
+  const transport=ctcRegistrationTransport_();
+  if(!method||!action||!transport)return Promise.reject(Error('unavailable'));
+  const owner=session;
+  const payload={...args,token:owner.token};
+  const owned=x=>{if(session!==owner||session.token!==payload.token)throw Error('unavailable');return x;};
+  if(transport==='native')return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(()=>reject(Error('unverified')))[method](payload)).then(owned);
+  const target=ctcRegistrationBodyTarget_(TEST_URL);
+  if(!target)return Promise.reject(Error('unavailable'));
+  return fetch(target,{method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...payload,action})}).then(r=>{
+    if(!r.ok)throw Error('unverified');return r.json();
+  }).then(owned);
+}
+
+// Isolated patch, exact v280 attachment point. Never call the existing GET token fallback.
+function renderExistingRegistrationPanel_() {
+  const host=document.createElement('section');host.id='ctc-existing-reg-v1';host.style.cssText="border:1px solid #ccded6;padding:14px;border-radius:12px;display:grid;gap:12px;background:#f7faf8";
+  const head=document.createElement('h3');head.textContent='رفع صورة استمارة لطلب موجود';host.append(head);
+  if (!ctcRegistrationTransport_()) {
+    const p=document.createElement('p');p.textContent='ميزة الاستمارة تحتاج فتح شاشة العمليات من التطبيق الآمن.';host.append(p);return host;
+  }
+  const css=document.createElement('style');css.textContent="#ctc-existing-reg-v1 [hidden]{display:none!important}#ctc-existing-reg-v1 label{display:grid;gap:5px}#ctc-existing-reg-v1 .entry{padding:8px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #ddd}#ctc-existing-reg-v1 .selected{background:#e5f4ec}#ctc-existing-reg-v1 .detail{display:block;font-size:13px}#ctc-existing-reg-v1 .step{font-weight:bold}#ctc-existing-reg-v1 .notice{padding:9px;border-radius:8px;background:#e6f4ee}#ctc-existing-reg-v1 .warn{background:#fff0da}#ctc-existing-reg-v1 .help,#ctc-existing-reg-v1 .sub{font-size:13px}";host.append(css);
+  const tmpl=document.createElement('template');tmpl.innerHTML="<section class=\"box search\" style=\"display:grid;gap:12px\"><div class=\"step\">١ · البحث عن الطلب</div><form id=\"ctcreg-search\" style=\"display:flex;flex-wrap:wrap;gap:10px;align-items:end\"><label>طريقة البحث<select id=\"ctcreg-kind\"><option value=\"phone\">رقم الجوال</option><option value=\"id\">رقم الحجز</option><option value=\"incident\">رقم الحادث</option></select></label><label class=\"wide\">قيمة البحث<input id=\"ctcreg-value\" type=\"text\" dir=\"ltr\" maxlength=\"48\" placeholder=\"أدخل الرقم كاملاً\" required autocomplete=\"off\"></label><button type=\"submit\" class=\"fp-btn fp-main\" id=\"ctcreg-run-search\">بحث</button></form><p class=\"help\">البحث بالقيمة الكاملة فقط. اختيار طلب من النتائج لا يغيّر أي بيانات.</p><p id=\"ctcreg-search-status\" role=\"status\" class=\"notice\" hidden></p></section>\n<section class=\"box\" id=\"ctcreg-results\" hidden><div class=\"step\">٢ · اختر الطلب الصحيح</div><p class=\"sub\" id=\"ctcreg-result-hint\"></p><div id=\"ctcreg-list\"></div></section>\n<section class=\"box\" id=\"ctcreg-selected\" hidden><div class=\"step\">٣ · استمارة الطلب المحدد</div><p id=\"ctcreg-current\" class=\"current\"></p><p id=\"ctcreg-state\" role=\"status\" class=\"notice\"></p><p id=\"ctcreg-uploaded\" role=\"status\" class=\"notice\" hidden>✓ تم الرفع</p><div id=\"ctcreg-missing\" hidden><label for=\"ctcreg-file\" class=\"file\">اختر صورة الاستمارة <small>JPG أو PNG، حتى 675 كيلوبايت</small></label><input id=\"ctcreg-file\" type=\"file\" accept=\"image/jpeg,image/png\"><div id=\"ctcreg-preview\" class=\"preview\" style=\"margin-top:8px\" hidden><img style=\"max-width:100%;max-height:520px\" id=\"ctcreg-preview-img\" alt=\"معاينة الاستمارة المختارة\"><span>معاينة الملف المختار قبل الإضافة</span></div><button type=\"button\" id=\"ctcreg-add\" class=\"fp-btn fp-main\" disabled>إضافة الصورة لهذا الطلب</button></div><div id=\"ctcreg-present\" hidden><button type=\"button\" id=\"ctcreg-view\" class=\"fp-btn\">عرض الاستمارة المحفوظة</button><div id=\"ctcreg-stored-view\" class=\"preview\" style=\"margin-top:8px\" hidden><img style=\"max-width:100%;max-height:520px\" id=\"ctcreg-stored-img\" alt=\"صورة الاستمارة المحفوظة\"><span>صورة محفوظة في الطلب، وليست الملف المحلي</span></div></div></section>\n";host.append(tmpl.content.cloneNode(true));
+const e=id=>host.querySelector('#ctcreg-'+id), show=(id,v)=>e(id).hidden=!v;
+let current=null, fileData=null, rev=0, fileRev=0, busy=false, keyForResults=null;
+const warn=(id,msg,flag=false)=>{const n=e(id);n.textContent=msg;n.classList.toggle('warn',flag);n.hidden=!msg;};
+const plain={invalid_search:'أدخل الرقم كاملاً وبالصيغة الصحيحة.',narrow_search:'النتائج كثيرة. ابحث برقم الحجز أو الحادث.',choice_required:'انتهت مدة الاختيار. ابحث عن الطلب مرة أخرى.',forbidden:'هذه العملية تحتاج صلاحية رفع الطلبات.',already_present:'الصورة موجودة. لم تُستبدل.',ambiguous_storage:'يوجد سجل صورة غير مكتمل. لم تُضف صورة أخرى.',invalid_image:'اختر صورة JPG أو PNG صالحة ضمن الحجم المسموح.',readback_unverified:'تعذر تأكيد الحفظ. افحص الصورة المحفوظة قبل أي محاولة أخرى.'};
+function req(action,data){
+  const mode={search:'find',select:'state',read:'read',attach:'add'}[action];
+  const q=action==='search'?{kind:data.kind,query:data.value}:{kind:data.kind,query:data.query,order_id:data.id,data:data.data};
+  return ctcRegistrationCall_('panel',{...q,mode}).then(r=>{if(!r?.ok)throw Error(r?.error||'unverified');return r;});
+}
+function bdi(v){const x=document.createElement('bdi');x.textContent=v;return x;}
+function detail(o){const d=document.createElement('span');d.className='detail';d.append('حادث ',bdi(o.incident),' · جوال ينتهي بـ ',bdi(o.phoneTail),' · ',bdi(o.date),' · ',o.actor);return d;}
+function setState(st){show('missing',st==='missing');show('present',st==='present');warn('state',st==='missing'?'لم تُحفظ استمارة لهذا الطلب.':st==='present'?'الاستمارة محفوظة. يمكنك عرضها دون استبدالها.':'تعذر التحقق من اكتمال الصورة. الإضافة متوقفة.',st==='blocked');}
+function reset(){show('uploaded',false);fileRev++;fileData=null;e('file').value='';e('add').disabled=true;for(const id of ['preview','stored-view'])show(id,false);e('preview-img').removeAttribute('src');e('stored-img').removeAttribute('src');}
+e('search').addEventListener('submit',async ev=>{ev.preventDefault();if(busy)return;const mine=++rev;reset();current=null;show('selected',false);show('results',false);warn('search-status','جاري البحث…');try{const searchKey={kind:e('kind').value,value:e('value').value};const j=await req('search',searchKey);if(mine!==rev)return;keyForResults={kind:searchKey.kind,query:searchKey.value};warn('search-status','');if(!j.matches.length)return warn('search-status','لا يوجد طلب مطابق لهذا الرقم.',true);const list=e('list');list.replaceChildren();e('result-hint').textContent=j.matches.length>1?'توجد عدة طلبات مطابقة. تأكد من رقم الحجز والحادث قبل الاختيار.':'راجع تفاصيل الطلب قبل الاختيار.';for(const o of j.matches){const div=document.createElement('div');div.className='entry';const info=document.createElement('div'),id=document.createElement('strong');id.append(bdi(o.id));info.append(id,detail(o));const b=document.createElement('button');b.type='button';b.className='fp-btn';b.textContent='اختر الطلب';b.setAttribute('aria-label','اختر الطلب '+o.id);b.addEventListener('click',()=>select(o,div));div.append(info,b);list.append(div);}show('results',true);}catch(ex){if(mine===rev)warn('search-status',plain[ex.message]||'تعذر البحث. حاول مرة أخرى.',true);}});
+async function select(o,div){if(busy)return;const mine=++rev;reset();current=null;show('selected',false);try{const selection={id:o.id,...keyForResults};const x=await req('select',selection);if(mine!==rev||x.order.id!==o.id)return;current=selection;host.querySelectorAll('.entry').forEach(y=>y.classList.toggle('selected',y===div));const p=e('current');p.replaceChildren();const title=document.createElement('b');title.append(bdi(o.id));p.append(title,detail(o));show('selected',true);setState(x.state);}catch(ex){if(mine===rev)warn('search-status',plain[ex.message]||'تعذر فتح الطلب.',true);}}
+e('file').addEventListener('change',async()=>{const mine=++fileRev, f=e('file').files[0];fileData=null;e('add').disabled=true;show('preview',false);if(!f||!current)return;try{if(!['image/jpeg','image/png'].includes(f.type)||f.size>675000)throw Error();const bitmap=await createImageBitmap(f);bitmap.close();const data=await new Promise((r,j)=>{const rd=new FileReader();rd.onload=()=>r(rd.result);rd.onerror=j;rd.readAsDataURL(f);});if(mine!==fileRev)return;fileData=data;e('preview-img').src=data;show('preview',true);e('add').disabled=false;warn('state','تأكد أن الصورة تخص الطلب المحدد قبل إضافتها.');}catch{if(mine===fileRev)warn('state',plain.invalid_image,true);}});
+e('view').addEventListener('click',async()=>{if(!current||busy)return;const c=current;try{const x=await req('read',c);if(current!==c)return;if(x.state!=='present'||!x.data){setState(x.state);return;}e('stored-img').src=x.data;show('stored-view',true);warn('state','تم عرض الاستمارة المحفوظة دون أي تغيير.');}catch{if(current===c)warn('state','تعذر قراءة الصورة المحفوظة.',true);}});
+e('add').addEventListener('click',async()=>{if(!fileData||!current||busy)return;const c=current;busy=true;e('add').disabled=true;e('file').disabled=true;e('run-search').disabled=true;try{const x=await req('attach',{...c,data:fileData});if(!x.stored||!x.exactReadback)throw Error('readback_unverified');reset();setState('present');show('uploaded',true);show('results',false);e('list').replaceChildren();keyForResults=null;warn('state','الصورة محفوظة. لإضافة صورة لطلب آخر، ابدأ بحثًا جديدًا.');}catch(ex){reset();show('missing',false);show('present',ex.message==='already_present');warn('state',plain[ex.message]||'لم يصل تأكيد الحفظ. ابحث وافحص الحالة قبل إعادة المحاولة.',true);}finally{busy=false;e('file').disabled=false;e('run-search').disabled=false;}});
+
+  return host;
+}
+
 function renderImportUpload() {
   if (!can('orders') || !can('import')) { tab = 'ops'; return render(); }
   stopPoll(); closeDrawer();
@@ -5536,6 +5633,7 @@ function renderImportUpload() {
     out.appendChild(list);
   }
   shell([bar('رفع طلبات من Excel', sectDrawer('import')), h('div', { class: 'fp-body' },
+    ctcRegistrationVisible_() ? renderExistingRegistrationPanel_() : null,
     h('p', null, 'ارفع ملف Excel واحد. أرفق صور الاستمارة والضرر إن وُجدت. البيانات تظهر للمراجعة أولًا، ولا يُحفظ شيء إلا بعد «حفظ ورفع». لا يُرسل أي إشعار للعملاء.'),
     h('label', { class: 'fp-label', for: 'imp-workbook' }, 'ملف الطلبات (xlsx)'), book,
     h('label', { class: 'fp-label', for: 'imp-files' }, 'صور الاستمارة والضرر (اختياري، PNG أو JPG)'), files,
