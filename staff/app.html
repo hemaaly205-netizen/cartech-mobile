@@ -2356,8 +2356,40 @@ function repNoteEditor(o) {
 }
 // Called only when the exact existing registration thumbnail slot would be empty.
 // Deliberately no automatic network sweep, persistent cache, or token-in-URL fallback.
+// Scope restricted to authenticated matching rep; no booking IDs or staff identity in this public asset.
+function ctcPilotClientEnabled_(){return true;}
+const ctcPilotBySession_=new WeakMap();
+function ctcPilotStaffRole_(owner){return !!owner?.token&&['rep','ops','admin'].includes(owner.user?.role);}
+function ctcPilotRequest_(kind,owner,body){
+ if(!ctcPilotClientEnabled_()||!ctcPilotStaffRole_(owner)||session!==owner)return Promise.resolve(null);
+ const methods={auth:'opsRegistrationPilotAuthV1',image:'opsRegistrationPilotImageV1'};
+ const actions={auth:'ctc_registration_pilot_auth_v1',image:'ctc_registration_pilot_image_v1'};
+ if(!methods[kind])return Promise.resolve(null);
+ const a={...body,token:owner.token};
+ const owned=r=>session===owner&&session.token===a.token?r:null;
+ if(typeof google!=='undefined'&&google?.script?.run)return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[methods[kind]](a)).then(owned);
+ const target=typeof TEST_URL==='string'?ctcRegistrationBodyTarget_(TEST_URL):'';if(!target)return Promise.resolve(null);
+ return fetch(target,{method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...a,action:actions[kind]})}).then(r=>r.ok?r.json():null).then(owned);
+}
+function ctcPilotAllows_(id){
+ if(!ctcPilotClientEnabled_()||!ctcPilotStaffRole_(session))return false;
+ const state=ctcPilotBySession_.get(session);return !!state?.booking&&id===state.booking&&Date.now()<state.until;
+}
+function ctcPilotAfterOrdinaryList_(owner,orders,paint){
+ if(!ctcPilotClientEnabled_()||!ctcPilotStaffRole_(owner)||session!==owner||!orders.length)return;
+ const previous=ctcPilotBySession_.get(owner);
+ if(previous){if(previous.pending)previous.latest={orders,paint};return;}
+ const pending={pending:true,latest:{orders,paint}};ctcPilotBySession_.set(owner,pending);
+ ctcPilotRequest_('auth',owner,{}).then(r=>{
+  const x=pending.latest;ctcPilotBySession_.set(owner,{});
+  if(session!==owner||!r?.ok||!/^CTC-[0-9]{6}-[0-9]{3,7}$/.test(r.booking)||!Number.isSafeInteger(r.until)||Date.now()>=r.until||!x.orders.some(t=>t.id===r.booking&&!t.photo))return;
+  ctcPilotBySession_.set(owner,{booking:r.booking,until:r.until});x.paint();
+ }).catch(()=>ctcPilotBySession_.set(owner,{}));
+}
+
 function opsRegistrationCardSlot_(order) {
-  if (!ctcRegistrationTransport_()) return null;
+  const pilot=ctcPilotAllows_(order.id);
+  if (!pilot&&!ctcRegistrationTransport_()) return null;
   if (!/^(ops|admin|rep)$/.test(session.user?.role || '') || !/^CTC-[0-9]{6}-[0-9]{3,7}$/.test(order.id)) return null;
   const box=document.createElement('span');box.className='fp-reg-original-slot';box.dataset.slot='registration-original';
   const btn=document.createElement('button');btn.type='button';btn.className='fp-btn';btn.textContent='صورة الاستمارة';
@@ -2367,7 +2399,7 @@ function opsRegistrationCardSlot_(order) {
   btn.addEventListener('click',()=>{
     const owner=session;if(!owner?.token||btn.disabled)return;
     btn.disabled=true;note.textContent='جاري تحميل صورة الاستمارة…';
-    ctcRegistrationCall_('card',{order_id:order.id}).then(r=>{
+    (pilot?ctcPilotRequest_('image',owner,{order_id:order.id}):ctcRegistrationCall_('card',{order_id:order.id})).then(r=>{
       if(!box.isConnected||session!==owner)return;
       const data=r?.data;
       if(r?.ok&&r.order_id===order.id&&r.state==='present'&&typeof data==='string'&&/^data:image\/(jpeg|png);base64,/.test(data)){
@@ -2381,6 +2413,7 @@ function opsRegistrationCardSlot_(order) {
         });
         btn.replaceWith(tile);note.textContent='';return;
       }
+      if(pilot&&(!r||r.error==='disabled')){ctcPilotBySession_.set(owner,{});box.remove();return;}
       note.textContent=r?.ok&&r.state==='missing'?'لا توجد استمارة محفوظة.':'تعذر عرض الاستمارة لهذا الطلب.';
       btn.disabled=r?.ok&&r.state==='missing';
     }).catch(()=>{if(box.isConnected&&session===owner){btn.disabled=false;note.textContent='تعذر قراءة الصورة. أعد المحاولة عند الحاجة.';}});
@@ -2417,7 +2450,7 @@ function loadOrders(cb, done) {
   if (c) done('', (session && session.user && session.user.role === 'rep') ? c.map(toOrder) : c.map(toOrder).sort(function (a, b) { return b.date.localeCompare(a.date); }));
   call('list_orders').then(function (r) {
     if (!r.ok) { if (r.error === 'unauthorized') { session = null; return render(); } if (c && r.error === 'network') return; return done(r.error === 'network' ? netMsg(r) : r.error, []); }
-    try { localStorage.setItem('ctc_queue_mode', (r.queue && r.queue.mode) || 'auto'); } catch (e) {} done('', (session && session.user && session.user.role === 'rep') ? r.orders.map(toOrder) : r.orders.map(toOrder).sort(function (a, b) { return b.date.localeCompare(a.date); }));
+    try { localStorage.setItem('ctc_queue_mode', (r.queue && r.queue.mode) || 'auto'); } catch (e) {} const readyOrders=(session && session.user && session.user.role === 'rep') ? r.orders.map(toOrder) : r.orders.map(toOrder).sort(function (a, b) { return b.date.localeCompare(a.date); });const readingSession=session;done('',readyOrders);ctcPilotAfterOrdinaryList_(readingSession,readyOrders,()=>done('',readyOrders));
   });
 }
 
