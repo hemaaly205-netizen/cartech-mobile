@@ -1504,11 +1504,12 @@ function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
 // ---------- server calls ----------
 var __ordCache = null;
+function ctcRepEtaOmitFromCache_(orders) { return orders.map(function(o){ if (!o.ctc_rep_visit_hint) return o; var copy=Object.assign({},o); delete copy.ctc_rep_visit_hint; return copy; }); }
 function call(action, data) {
   var payload = Object.assign({ action: action, token: (session && session.token) || '' }, data || {});
   if (['rep_daily_stats', 'list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_loc_me', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
   return new Promise(function (res0) {
-    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: r.orders }; sset('ctc_oc', __ordCache); } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: r.orders }; sset('ctc_oc', __ordCache); } res0(r); };
+    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } res0(r); };
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(function (r) { res(r || { ok: false, error: 'empty' }); })
         .withFailureHandler(function (e) { res({ ok: false, error: 'network', detail: String((e && e.message) || e) }); })
@@ -1804,7 +1805,7 @@ function toOrder(o) {
   return { id: String(o.order_id), source: source, letter: o.letter_photo ? String(o.letter_photo) : '', incident: (source === 'police' || inc === 'بدون رقم') ? '' : inc,
     phone: String(o.phone || ''), city: String(o.city || ''), district: String(o.district_text || ''), service: (services.filter(function (s) { return s.id === o.service; })[0] || services[0]).name,
     fee: Number(o.fee).toFixed(2), photo: String(o.registration_photo || ''), status: ({ en_route: 'enroute', on_the_way: 'enroute' })[o.status] || (['new','inprogress','enroute','arrived','done','damage','canceled'].indexOf(o.status) >= 0 ? o.status : 'new'),
-    pdate: String(o.preferred_date || '').slice(0, 10), rep: String(o.assigned_rep_name || ''), repPhone: String(o.assigned_rep_phone || ''), date: String(o.created_at || ''), doneDate: String(o.done_at || ''), loc: (o.lat !== '' && o.lng !== '' && !isNaN(lat) && !isNaN(lon)) ? { lat: lat, lon: lon } : null,
+    techEta: o.ctc_rep_visit_hint || null, pdate: String(o.preferred_date || '').slice(0, 10), rep: String(o.assigned_rep_name || ''), repPhone: String(o.assigned_rep_phone || ''), date: String(o.created_at || ''), doneDate: String(o.done_at || ''), loc: (o.lat !== '' && o.lng !== '' && !isNaN(lat) && !isNaN(lon)) ? { lat: lat, lon: lon } : null,
     note: notes.replace(/\[src:[a-z]+\]\s*/, '').trim(), presence: String(o.presence || ''), postponed: !!o.postponed, weight: String(o.vehicle_weight || ''), year: String(o.model_year || ''), liability: String(o.liability || ''), payStatus: String(o.payment_status || ''), payMethod: String(o.payment_method || ''), hasInv: !!o.has_invoice, lastAction: o.last_action || null, callInfo: o.call_info || null, enAt: String(o.en_route_at || ''), arAt: String(o.arrived_at || ''), ipAt: String(o.inprogress_at || ''), upd: String(o.updated_at || '') };
 }
 function mapUrl(o) { return 'https://www.google.com/maps?q=' + (o.loc ? o.loc.lat + ',' + o.loc.lon : encodeURIComponent((o.district ? o.district + ' ' : '') + o.city)); }
@@ -2399,6 +2400,17 @@ function registrationOriginalCardSlot_(order, isRep) {
   return box;
 }
 
+function ctcTechEtaCard_(o, role, screen) {
+  if (role !== 'rep' || screen !== 'rep' || !o.techEta) return null;
+  const slots = {'8-10':'٨–١٠ ص','10-12':'١٠ ص–١٢ ظ','12-2':'١٢ ظ–٢ م','2-4':'٢–٤ م','4-6':'٤–٦ م'};
+  const eta=o.techEta;
+  if(eta.kind==='suggested'&&Object.hasOwn(slots,eta.slot))return drow('clock',P('وقت الوصول المقترح','Suggested arrival window'), P(slots[eta.slot],{'8-10':'8–10 AM','10-12':'10 AM–noon','12-2':'noon–2 PM','2-4':'2–4 PM','4-6':'4–6 PM'}[eta.slot]));
+  if(eta.kind==='existing'&&Object.hasOwn(slots,eta.slot))return drow('clock',P('الفترة المسجلة','Booked window'),P(slots[eta.slot],eta.slot));
+  if(eta.kind==='existing')return null; // the existing preferred-date row is unchanged
+  const status={ongoing:['الزيارة جارية','Visit underway'],postponed:['الطلب مؤجل','Visit postponed'],no_capacity:['لا توجد فترة متاحة','No available window'],unavailable:['لا يتوفر تقدير الآن','Estimate unavailable']};
+  return Object.hasOwn(status,eta.kind)?drow('clock',P('وقت الوصول المقترح','Suggested arrival window'),P(...status[eta.kind])):null;
+}
+
 function orderCard(o, extra, compact) {
   var __c = h('div', { class: 'fp-card fp-ord fp-' + o.status, 'data-testid': 'order-' + o.id },
     h('div', { class: 'fp-cardtop' },
@@ -2413,6 +2425,7 @@ function orderCard(o, extra, compact) {
           compact ? null : drow('phone', P('الجوال', 'Phone'), ltr(o.phone)),
           drow('tool', P('الخدمة', 'Service'), o.service + ' · ' + o.fee + ' ' + P('ريال', 'SAR'), 'fp-dr-w'),
           o.service === services[1].name && o.pdate ? drow('clock', P('الموعد المختار', 'Chosen time'), ltr(dayLabel(o.pdate))) : drow('clock', P('الموعد', 'Time'), o.service === services[2].name ? P('سيتم التواصل معك لتحديد موعد زيارة الفني', 'You will be contacted to set the visit time') : o.service === services[1].name ? P('سيتم التواصل معك لتحديد وقت زيارة الفني', 'You will be contacted to set the visit time') : P('حسب خط سير الفني', "Along the technician's route")),
+          ctcTechEtaCard_(o, session && session.user && session.user.role, tab),
           drow('cal', P('تاريخ الطلب', 'Requested'), ltr(String(o.date).replace('T', ' ').slice(0, 16))),
           compact ? null : drow('cal', P('تاريخ التقدير', 'Assessed on'), o.doneDate ? ltr(String(o.doneDate).replace('T', ' ').slice(0, 16)) : '—'),
           compact ? null : drow('user', P('فني التقدير', 'Technician'), o.rep || P('غير مُسند', 'Unassigned')),
@@ -2848,11 +2861,15 @@ function renderRep() {
       if (!r.ok) { if (r.error === 'unauthorized') { session = null; return render(); } return; }
       var fresh = r.orders.map(toOrder).filter(function (o) { return o.status !== 'new' && o.status !== 'canceled'; });
       ntf.check(fresh);
-      var changed = fresh.some(function (o) {
-        for (var i = 0; i < shownOrders.length; i++) if (shownOrders[i].id === o.id) return shownOrders[i].presence !== o.presence || (!pend.hasOwnProperty(o.id) && shownOrders[i].postponed !== o.postponed);
-        return false;
+      var visible = fresh.filter(function (o) { return o.status !== 'done' && o.status !== 'damage'; });
+      var changed = visible.length !== shownOrders.length || visible.some(function (o, i) {
+        var prev = shownOrders[i];
+        return !prev || prev.id !== o.id || prev.status !== o.status || JSON.stringify(prev.techEta) !== JSON.stringify(o.techEta) || prev.presence !== o.presence || (!Object.prototype.hasOwnProperty.call(pend, o.id) && prev.postponed !== o.postponed);
       });
-      if (changed) load();
+      var editing = list.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+      if (changed && !editing && !verBusy() && !Object.keys(pend).length && !Object.values(payMode).some(Boolean)) {
+        lastErr = ''; lastRaw = fresh; draw('', fresh);
+      }
     });
   });
   verStart('rep', function () { if (verBusy()) return false; __ordCache = null; load(); });
