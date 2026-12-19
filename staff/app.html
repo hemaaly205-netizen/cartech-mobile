@@ -2768,18 +2768,24 @@ function renderRep() {
     });
   }
   function postpone(id, on, btn) {
-    if (btn.disabled) return; btn.disabled = true; clear(msg);
+    if (btn.disabled || Object.prototype.hasOwnProperty.call(pend, id)) return;
+    btn.disabled = true; clear(msg);
     var o = (lastRaw || []).filter(function (x) { return x.id === id; })[0];
-    var prev = o ? o.postponed : !on;
-    pend[id] = on;
-    if (o) { o.postponed = on; draw(lastErr, lastRaw); }
+    pend[id] = o ? o.postponed : !on;
     call('order_postpone', { order_id: id, on: on ? '1' : '' }).then(function (r) {
       delete pend[id];
       if (!r.ok) {
         if (r.error === 'unauthorized') { session = null; return render(); }
-        if (o) { o.postponed = prev; draw(lastErr, lastRaw); } else btn.disabled = false;
-        msg.appendChild(h('div', { class: 'fp-error', role: 'alert' }, P('تعذر الترحيل، تم إرجاع الطلب: ', 'Could not postpone, order restored: ') + (r.error === 'network' ? netMsg(r) : r.error === 'present' ? P('العميل أكد تواجده', 'The customer confirmed presence') : r.error)));
+        btn.disabled = false;
+        msg.appendChild(h('div', { class: 'fp-error', role: 'alert' }, P('تعذر الترحيل: ', 'Could not postpone: ') + (r.error === 'network' ? netMsg(r) : r.error === 'present' ? P('العميل أكد تواجده', 'The customer confirmed presence') : r.error)));
+        return;
       }
+      if (r.status) {
+        (lastRaw || []).forEach(function (x) { if (x.id === id) { x.status = r.status; x.postponed = !!r.postponed; if (r.visit_reset) x.presence = ''; } });
+        if (lastRaw) draw(lastErr, lastRaw);
+        if (r.status === 'inprogress' && !r.postponed) toastOk(P('رجع الطلب لقائمة الفني قيد التنفيذ', 'Order returned to the technician list in progress'));
+      }
+      load();
     });
   }
   function postBtn(o) {
@@ -3550,13 +3556,16 @@ function renderOps(mode) {
       if (can('orders') && o.rep && (o.status === 'inprogress' || o.status === 'enroute' || o.status === 'arrived')) {
         extra.push(h('div', { class: 'fp-actions' }, h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'opspost-' + o.id, onclick: function (e) {
           var btn = e.currentTarget; if (btn.disabled) return; btn.disabled = true;
-          var on = !o.postponed, prev = o.postponed; o.postponed = on; draw();
+          var on = !o.postponed;
           call('order_postpone_ops', { order_id: o.id, on: on ? '1' : '' }).then(function (r) {
             if (!r.ok) {
               if (r.error === 'unauthorized') { session = null; return render(); }
-              o.postponed = prev; draw();
-              msg.appendChild(h('div', { class: 'fp-error', role: 'alert' }, P('تعذر التأجيل: ', 'Could not postpone: ') + (r.error === 'network' ? netMsg(r) : r.error === 'present' ? P('العميل أكد تواجده', 'The customer confirmed presence') : r.error === 'forbidden' ? P('غير مصرح', 'Not allowed') : r.error)));
-            } else load();
+              btn.disabled = false;
+              msg.appendChild(h('div', { class: 'fp-error', role: 'alert' }, P('تعذر التأجيل: ', 'Could not postpone: ') + (r.error === 'network' ? netMsg(r) : r.error === 'forbidden' ? P('غير مصرح', 'Not allowed') : r.error)));
+              return;
+            }
+            if (r.status) { o.status = r.status; o.postponed = !!r.postponed; if (r.visit_reset) o.presence = ''; draw(); }
+            load();
           });
         } }, o.postponed ? '↩ ' + P('إرجاع الطلب لقائمة الفني', 'Return to technician orders') : '⏸ ' + P('تأجيل للفني', 'Postpone for technician'))));
       }
