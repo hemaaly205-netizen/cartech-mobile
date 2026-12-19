@@ -3713,7 +3713,7 @@ function ctcPremiumManagerCard_() {
     if (!current()) return;
     count.textContent = r && r.ok ? 'مواعيد اليوم: ' + r.today + ' | إجمالي الحجوزات: ' + r.total + ' (بدون الملغاة)' : 'تعذر تحميل العدد. اضغط تحديث.';
   });
-  return h('section', {class: 'fp-card', 'aria-label': 'إعدادات الحجوزات', 'data-testid': 'premium-manager-card'},
+  return h('section', {class: 'fp-card', style: 'display:flex;flex-direction:column;align-items:stretch;gap:5px', 'aria-label': 'إعدادات الحجوزات', 'data-testid': 'premium-manager-card'},
     h('b', null, 'حجوزات الخدمة المتنقلة المميزة'),
     h('label', {class: 'fp-label', for: 'ctc-premium-time'}, 'وقت إغلاق الحجز لنفس اليوم'), time,
     h('label', {class: 'fp-label', for: 'ctc-premium-scope'}, 'تطبيق الوقت'), scope, summary,
