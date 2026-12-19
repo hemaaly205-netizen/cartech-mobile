@@ -3674,6 +3674,39 @@ function renderOps(mode) {
 
 // ---------- admin ----------
 function cityList(u) { return String(u.city || '').split('،').map(function (x) { return x.trim(); }).filter(Boolean); }
+function ctcCenterCapacityControl_() {
+  var ss = session, cap = null, busy = false;
+  var input = h('input', {id: 'ctc-center-capacity', type: 'number', min: '1', max: '699', step: '1', inputmode: 'numeric', class: 'fp-input', style: 'max-width:20rem', disabled: true});
+  var state = h('small', {class: 'fp-hint', role: 'status', 'data-testid': 'center-capacity-status'}, 'جاري تحميل الحد الحالي...');
+  var btn = h('button', {type: 'button', class: 'fp-btn fp-main', disabled: true, onclick: save}, 'حفظ حد الحجوزات');
+  function active() { return session === ss && ss.user && ss.user.role === 'admin'; }
+  function valid(n) { return Number.isInteger(n) && n >= 1 && n <= 699; }
+  function buttons() { input.disabled = btn.disabled = busy || cap === null; }
+  function result(n) { cap = n; input.value = String(n); buttons(); }
+  function save() {
+    if (!active() || busy || cap === null) return;
+    var next = Number(input.value);
+    if (!valid(next)) { state.textContent = 'أدخل عددًا صحيحًا من 1 إلى 699.'; return; }
+    if (next === cap) { state.textContent = 'الحد الحالي لم يتغير.'; return; }
+    busy = true; buttons(); state.textContent = 'جاري الحفظ...';
+    call('ctc_center_capacity_set', {cap: next, expected: cap}).then(function (r) {
+      if (!active()) return;
+      busy = false;
+      if (r && r.ok && valid(r.cap)) { result(r.cap); state.textContent = 'تم حفظ حد الحجوزات.'; }
+      else if (r && r.error === 'stale_capacity' && valid(r.cap)) { result(r.cap); state.textContent = 'تغيّر الحد في جلسة أخرى. راجع العدد الجديد قبل الحفظ.'; }
+      else { cap = null; buttons(); state.textContent = 'تعذر تأكيد الحفظ. اضغط تحديث أولًا للتأكد من الحد الحالي.'; }
+    });
+  }
+  call('ctc_center_capacity_get').then(function (r) {
+    if (!active()) return;
+    if (r && r.ok && valid(r.cap)) { result(r.cap); state.textContent = ''; }
+    else state.textContent = 'تعذر تحميل الحد الحالي. اضغط تحديث.';
+  });
+  return h('div', {'data-testid': 'center-capacity-control', style: 'display:flex;flex-direction:column;gap:6px;margin-top:6px'},
+    h('label', {class: 'fp-label', for: 'ctc-center-capacity'}, 'الحد الأقصى لحجوزات المركز لكل نصف ساعة'), input,
+    h('small', {class: 'fp-hint'}, 'التغيير يطبق على الحجوزات الجديدة ولا يلغي أي حجز موجود.'),
+    h('div', {class: 'fp-actions', style: 'max-width:20rem'}, btn), state);
+}
 function ctcPremiumManagerCard_() {
   if (!session || !session.user || session.user.role !== 'admin') return null;
   var ss = session, cfg = null, waiting = false;
@@ -3719,7 +3752,7 @@ function ctcPremiumManagerCard_() {
     h('label', {class: 'fp-label', for: 'ctc-premium-scope'}, 'تطبيق الوقت'), scope, summary,
     h('small', {class: 'fp-hint'}, 'عند وقت الإغلاق، يبدأ الحجز من اليوم التالي المتاح.'),
     h('div', {class: 'fp-actions'}, save), state,
-    h('hr'), h('b', null, 'عدد الحجوزات داخل المركز'), count);
+    h('hr'), h('b', null, 'عدد الحجوزات داخل المركز'), count, ctcCenterCapacityControl_());
 }
 function renderAdmin() {
   var premiumCard = null;
