@@ -2400,15 +2400,25 @@ function registrationOriginalCardSlot_(order, isRep) {
   return box;
 }
 
+function ctcArrivalArabic_(minute) {
+  if(!Number.isInteger(minute)||minute<0||minute>=1440)return '';
+  const hour=Math.floor(minute/60), t=(hour%12||12)+':'+String(minute%60).padStart(2,'0');
+  return t.replace(/[0-9]/g,n=>'٠١٢٣٤٥٦٧٨٩'[Number(n)])+' '+(hour<12?'ص':'م');
+}
+function ctcArrivalPastArabic_(ymd){
+  if(typeof ymd!=='string'||!/^20\d\d-\d\d-\d\d$/.test(ymd))return '';
+  return (ymd.slice(8,10)+'/'+ymd.slice(5,7)).replace(/[0-9]/g,n=>'٠١٢٣٤٥٦٧٨٩'[Number(n)]);
+}
 function ctcTechEtaCard_(o, role, screen) {
-  if (role !== 'rep' || screen !== 'rep' || !o.techEta) return null;
-  const slots = {'8-10':'٨–١٠ ص','10-12':'١٠ ص–١٢ ظ','12-2':'١٢ ظ–٢ م','2-4':'٢–٤ م','4-6':'٤–٦ م'};
-  const eta=o.techEta;
-  if(eta.kind==='suggested'&&Object.hasOwn(slots,eta.slot))return drow('clock',P('وقت الوصول المقترح','Suggested arrival window'), P(slots[eta.slot],{'8-10':'8–10 AM','10-12':'10 AM–noon','12-2':'noon–2 PM','2-4':'2–4 PM','4-6':'4–6 PM'}[eta.slot]));
-  if(eta.kind==='existing'&&Object.hasOwn(slots,eta.slot))return drow('clock',P('الفترة المسجلة','Booked window'),P(slots[eta.slot],eta.slot));
-  if(eta.kind==='existing')return null; // the existing preferred-date row is unchanged
-  const status={ongoing:['الزيارة جارية','Visit underway'],postponed:['الطلب مؤجل','Visit postponed'],no_capacity:['لا توجد فترة متاحة','No available window'],unavailable:['لا يتوفر تقدير الآن','Estimate unavailable']};
-  return Object.hasOwn(status,eta.kind)?drow('clock',P('وقت الوصول المقترح','Suggested arrival window'),P(...status[eta.kind])):null;
+  if(role!=='rep'||screen!=='rep'||!o.techEta)return null;
+  const eta=o.techEta, slots={'8-10':'٨–١٠ ص','10-12':'١٠ ص–١٢ ظ','12-2':'١٢ ظ–٢ م','2-4':'٢–٤ م','4-6':'٤–٦ م'};
+  if(eta.kind==='arrival'&&ctcArrivalArabic_(eta.minute)){const hr=Math.floor(eta.minute/60),en=(hr%12||12)+':'+String(eta.minute%60).padStart(2,'0')+' '+(hr<12?'AM':'PM');const time=drow('clock',P('الوصول التقريبي','Approximate arrival'),P(ctcArrivalArabic_(eta.minute),en)),day=ctcArrivalPastArabic_(eta.date);return day?[time,drow('cal',P('يوم الجولة','Route date'),P(day,eta.date.slice(8,10)+'/'+eta.date.slice(5,7)))]:time;}
+  const past=ctcArrivalPastArabic_(eta.past), pastRow=past?drow('cal',P('التاريخ المفضل انتهى','Preferred date has passed'),P(past,eta.past.slice(8,10)+'/'+eta.past.slice(5,7))):null;
+  if(eta.kind==='existing'&&Object.hasOwn(slots,eta.slot))return [drow('clock',P('الفترة المسجلة','Booked window'),P(slots[eta.slot],eta.slot)),pastRow];
+  if(eta.kind==='past')return pastRow;
+  if(eta.kind==='postponed'&&pastRow)return [drow('clock',P('الوصول التقريبي','Approximate arrival'),P('الطلب مؤجل','Visit postponed')),pastRow];
+  const status={ongoing:['الزيارة جارية','Visit underway'],postponed:['الطلب مؤجل','Visit postponed'],no_capacity:['لا يوجد وقت متاح في الجولة','No time available in this round'],unavailable:['لا يتوفر تقدير الآن','Estimate unavailable']};
+  return Object.hasOwn(status,eta.kind)?drow('clock',P('الوصول التقريبي','Approximate arrival'),P(...status[eta.kind])):null;
 }
 
 function orderCard(o, extra, compact) {
@@ -5768,5 +5778,5 @@ try { if (window.top !== window.self) window.top.postMessage({ __ctc: 'ready' },
 })();
 
 </script>
-<script  src="./ordering-panel.js?v=visit-preview-open-orders-1"></script>
+<script  src="./ordering-panel.js?v=arrival-minutes-preview-1"></script>
 </body></html>
