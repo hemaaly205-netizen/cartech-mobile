@@ -2357,8 +2357,15 @@ function repNoteEditor(o) {
 // Called only when the exact existing registration thumbnail slot would be empty.
 // Deliberately no automatic network sweep, persistent cache, or token-in-URL fallback.
 function opsRegistrationCardSlot_(order) {
-  if (!ctcRegistrationTransport_()) return null;
-  if (!/^(ops|admin)$/.test(session.user?.role || '') || !/^CTC-[0-9]{6}-[0-9]{3,7}$/.test(order.id)) return null;
+  if (!ctcRegistrationTransport_() || !/^(ops|admin)$/.test(session?.user?.role || '')) return null;
+  return registrationOriginalCardSlot_(order, false);
+}
+function repRegistrationCardSlot_(order) {
+  if (tab !== 'rep' || session?.user?.role !== 'rep') return null;
+  return registrationOriginalCardSlot_(order, true);
+}
+function registrationOriginalCardSlot_(order, isRep) {
+  if (!/^CTC-[0-9]{6}-[0-9]{3,7}$/.test(order.id)) return null;
   const box=document.createElement('span');box.className='fp-reg-original-slot';box.dataset.slot='registration-original';
   const btn=document.createElement('button');btn.type='button';btn.className='fp-btn';btn.textContent='صورة الاستمارة';
   btn.setAttribute('aria-label','عرض صورة الاستمارة للطلب '+order.id);
@@ -2367,14 +2374,18 @@ function opsRegistrationCardSlot_(order) {
   btn.addEventListener('click',()=>{
     const owner=session;if(!owner?.token||btn.disabled)return;
     btn.disabled=true;note.textContent='جاري تحميل صورة الاستمارة…';
-    ctcRegistrationCall_('card',{order_id:order.id}).then(r=>{
-      if(!box.isConnected||session!==owner)return;
+    if(isRep&&(tab!=='rep'||owner.user?.role!=='rep')){btn.disabled=false;return;}
+    const request=isRep
+      ? call('get_photo',{order_id:order.id,kind:'reg'}).then(r=>({ok:r?.ok,order_id:order.id,state:r?.ok?(r.data?'present':'missing'):'unavailable',data:r?.data}))
+      : ctcRegistrationCall_('card',{order_id:order.id});
+    request.then(r=>{
+      if(!box.isConnected||session!==owner||(isRep&&tab!=='rep'))return;
       const data=r?.data;
       if(r?.ok&&r.order_id===order.id&&r.state==='present'&&typeof data==='string'&&/^data:image\/(jpeg|png);base64,/.test(data)){
         const tile=document.createElement('button');tile.type='button';tile.style.cssText='border:0;padding:0;background:none;cursor:zoom-in';tile.setAttribute('aria-label','تكبير صورة الاستمارة');
         const img=document.createElement('img');img.className='fp-thumb2';img.alt='صورة الاستمارة';img.src=data;tile.appendChild(img);
         tile.addEventListener('click',()=>{
-          if(session!==owner)return;
+          if(session!==owner||(isRep&&tab!=='rep'))return;
           const d=document.createElement('dialog'),full=document.createElement('img'),close=document.createElement('button');
           d.setAttribute('aria-label','صورة الاستمارة');full.alt='صورة الاستمارة';full.src=data;full.style.cssText='display:block;max-width:85vw;max-height:80vh;object-fit:contain';
           close.type='button';close.className='fp-btn';close.textContent='إغلاق';close.onclick=()=>d.close();d.append(full,close);d.addEventListener('close',()=>d.remove(),{once:true});document.body.appendChild(d);d.showModal();
@@ -2391,7 +2402,7 @@ function opsRegistrationCardSlot_(order) {
 function orderCard(o, extra, compact) {
   var __c = h('div', { class: 'fp-card fp-ord fp-' + o.status, 'data-testid': 'order-' + o.id },
     h('div', { class: 'fp-cardtop' },
-      h('div', { class: 'fp-thumbs' }, o.photo ? h('img', { class: 'fp-thumb2', src: o.photo, alt: 'استمارة الحادث', style: 'cursor:zoom-in', tabindex: '0', role: 'button', onclick: function () { openViewer(o.id, 'reg', o.photo); } }) : (ctcRegistrationVisible_() ? opsRegistrationCardSlot_(o) : null), o.letter ? h('img', { class: 'fp-thumb2', src: o.letter, alt: 'خطاب الشرطة', style: 'cursor:zoom-in', tabindex: '0', role: 'button', onclick: function () { openViewer(o.id, 'letter', o.letter); } }) : null, h('button', { type: 'button', class: 'fp-dmgbtn', style: 'font:600 12px sans-serif;padding:6px 8px;border-radius:8px;border:1px solid #0b3d2e;background:#fff;color:#0b3d2e;cursor:pointer', onclick: function (ev) { ev.stopPropagation(); openDamage(o.id); } }, 'صور الضرر')),
+      h('div', { class: 'fp-thumbs' }, o.photo ? h('img', { class: 'fp-thumb2', src: o.photo, alt: 'استمارة الحادث', style: 'cursor:zoom-in', tabindex: '0', role: 'button', onclick: function () { openViewer(o.id, 'reg', o.photo); } }) : (tab === 'rep' ? repRegistrationCardSlot_(o) : (ctcRegistrationVisible_() ? opsRegistrationCardSlot_(o) : null)), o.letter ? h('img', { class: 'fp-thumb2', src: o.letter, alt: 'خطاب الشرطة', style: 'cursor:zoom-in', tabindex: '0', role: 'button', onclick: function () { openViewer(o.id, 'letter', o.letter); } }) : null, h('button', { type: 'button', class: 'fp-dmgbtn', style: 'font:600 12px sans-serif;padding:6px 8px;border-radius:8px;border:1px solid #0b3d2e;background:#fff;color:#0b3d2e;cursor:pointer', onclick: function (ev) { ev.stopPropagation(); openDamage(o.id); } }, 'صور الضرر')),
       h('div', { class: 'fp-cardinfo' },
         h('b', null, tab === 'rep' ? waIcon(o) : null, o.incident ? 'حادث رقم ' + o.incident : 'حادث الشرطة (بدون رقم)'),
         h('div', { class: 'fp-det' },
