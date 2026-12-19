@@ -3674,13 +3674,61 @@ function renderOps(mode) {
 
 // ---------- admin ----------
 function cityList(u) { return String(u.city || '').split('،').map(function (x) { return x.trim(); }).filter(Boolean); }
+function ctcPremiumManagerCard_() {
+  if (!session || !session.user || session.user.role !== 'admin') return null;
+  var ss = session, cfg = null, waiting = false;
+  function current() { return session === ss && ss.user && ss.user.role === 'admin'; }
+  var time = h('input', {id: 'ctc-premium-time', type: 'time', step: '60', dir: 'ltr', class: 'fp-input', disabled: true});
+  var scope = h('select', {id: 'ctc-premium-scope', class: 'fp-input', disabled: true, onchange: fill},
+    h('option', {value: 'today'}, 'اليوم فقط'), h('option', {value: 'daily'}, 'كل يوم، ابتداءً من اليوم'));
+  var save = h('button', {type: 'button', class: 'fp-btn fp-main', disabled: true, onclick: commit}, 'حفظ الوقت');
+  var summary = h('small', {class: 'fp-hint', 'data-testid': 'premium-current'});
+  var state = h('small', {class: 'fp-hint', role: 'status'}, 'جاري تحميل الموعد...');
+  var count = h('small', {class: 'fp-hint', 'data-testid': 'center-bookings-count', role: 'status'}, 'جاري تحميل العدد...');
+  function fill() {
+    if (!cfg) return;
+    time.value = scope.value === 'daily' ? cfg.daily : cfg.effective;
+    summary.textContent = 'اليوم: ' + cfg.effective + ' | الوقت اليومي: ' + cfg.daily + ' (بتوقيت الرياض)';
+  }
+  function buttons() { time.disabled = scope.disabled = save.disabled = waiting || !cfg; }
+  function accept(r) {
+    if (!r || !r.ok || !r.settings) return false;
+    cfg = r.settings; fill(); buttons(); return true;
+  }
+  function commit() {
+    if (!current() || waiting || !cfg || !time.value || !time.validity.valid) { if (!waiting) state.textContent = 'اختر وقتًا صحيحًا.'; return; }
+    waiting = true; buttons(); state.textContent = 'جاري الحفظ...';
+    call('ctc_premium_settings_set', {time: time.value, scope: scope.value, day: cfg.day}).then(function (r) {
+      if (!current()) return;
+      waiting = false; buttons();
+      if (accept(r)) state.textContent = 'تم حفظ وقت الإغلاق.';
+      else state.textContent = r && r.error === 'date_changed' ? 'تغيّر التاريخ. اضغط تحديث وأعد المحاولة.' : 'تعذر تأكيد الحفظ. اضغط تحديث للتأكد قبل المحاولة مرة أخرى.';
+    });
+  }
+  call('ctc_premium_settings_get').then(function (r) {
+    if (!current()) return;
+    state.textContent = accept(r) ? '' : 'تعذر تحميل الوقت. اضغط تحديث.';
+  });
+  call('ctc_center_counts').then(function (r) {
+    if (!current()) return;
+    count.textContent = r && r.ok ? 'مواعيد اليوم: ' + r.today + ' | إجمالي الحجوزات: ' + r.total + ' (بدون الملغاة)' : 'تعذر تحميل العدد. اضغط تحديث.';
+  });
+  return h('section', {class: 'fp-card', 'aria-label': 'إعدادات الحجوزات', 'data-testid': 'premium-manager-card'},
+    h('b', null, 'حجوزات الخدمة المتنقلة المميزة'),
+    h('label', {class: 'fp-label', for: 'ctc-premium-time'}, 'وقت إغلاق الحجز لنفس اليوم'), time,
+    h('label', {class: 'fp-label', for: 'ctc-premium-scope'}, 'تطبيق الوقت'), scope, summary,
+    h('small', {class: 'fp-hint'}, 'عند وقت الإغلاق، يبدأ الحجز من اليوم التالي المتاح.'),
+    h('div', {class: 'fp-actions'}, save), state,
+    h('hr'), h('b', null, 'عدد الحجوزات داخل المركز'), count);
+}
 function renderAdmin() {
+  var premiumCard = null;
   var users = [], delPhone = '', editPhone = '', editPin = '', msgText = '', msgOk = false, openPhone = '', purgeC = false;
   var body = h('div', { class: 'fp-body' }); var foot = h('div', { class: 'fp-foot' });
   var f = { name: '', phone: '', role: 'rep', pin: '', email: '', cs: [] };
   function say(m, ok) { if (ok === true && m) { toastOk(m); msgText = ''; msgOk = false; clear(foot); return; } msgText = m; msgOk = !!ok; clear(foot); if (m) foot.appendChild(h('div', { class: ok ? 'fp-okmsg' : 'fp-error', role: 'status' }, m)); }
   function showLink(link, txt) { clear(foot); foot.appendChild(h('div', { class: 'fp-okmsg', role: 'status' }, txt, h('div', { class: 'fp-invlink', 'data-testid': 'invite-link' }, link), h('button', { type: 'button', class: 'fp-btn', onclick: function () { try { navigator.clipboard.writeText(link); } catch (e) {} } }, 'نسخ الرابط'))); }
-  function load() { call('list_users').then(function (r) { if (!r.ok) { if (r.error === 'unauthorized') { session = null; return render(); } say(r.error === 'forbidden' ? 'هذه الشاشة للمدير فقط' : r.error === 'network' ? netMsg(r) : 'تعذر تحميل المستخدمين'); return; } users = r.users; draw(); }); }
+  function load() { premiumCard = null; call('list_users').then(function (r) { if (!r.ok) { if (r.error === 'unauthorized') { session = null; return render(); } say(r.error === 'forbidden' ? 'هذه الشاشة للمدير فقط' : r.error === 'network' ? netMsg(r) : 'تعذر تحميل المستخدمين'); return; } users = r.users; draw(); }); }
   function upsert(u, extra, okMsg) { var d = Object.assign({ name: u.name, phone: u.phone, role: u.role, city: u.city }, extra); return call('user_upsert', d).then(function (r) { if (okMsg) say(r.ok ? okMsg : 'تعذر التنفيذ: ' + (r.error === 'network' ? netMsg(r) : r.error), r.ok); else if (!r.ok) say('تعذر الحفظ: ' + r.error); return r; }); }
   function cityBoxes(list, onToggle) {
     return h('div', { class: 'fp-cities' }, cities.map(function (c) { return h('label', null, h('input', { type: 'checkbox', checked: list.indexOf(c) >= 0, onchange: function () { onToggle(c); } }), ' ' + c); }));
@@ -3734,7 +3782,7 @@ function renderAdmin() {
   function draw() {
     clear(body);
     body.appendChild(h('div', { class: 'fp-count' }, 'المستخدمون: ' + users.length));
-    if (session.user.role === 'admin') body.appendChild(storageCard());
+    if (session.user.role === 'admin') { premiumCard = premiumCard || ctcPremiumManagerCard_(); if (premiumCard) body.appendChild(premiumCard); body.appendChild(storageCard()); }
     users.forEach(function (u) {
       var open = openPhone === u.phone;
       var card = h('div', { class: 'fp-card' + (u.active ? '' : ' fp-off'), 'data-testid': 'user-' + u.phone },
