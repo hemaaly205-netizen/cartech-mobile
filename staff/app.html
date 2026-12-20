@@ -2268,7 +2268,11 @@ function opsWrap(card, o) {
     var on = !card.classList.contains('is-open'); card.classList.toggle('is-open', on); tb.setAttribute('aria-expanded', String(on));
     if (on) __opsOpen[o.id] = true; else delete __opsOpen[o.id];
   } }, [h('span', { class: 'fp-t1' }, P('رقم الحجز', 'Booking no.')), h('span', { class: 'fp-t2' }, ltr(o.id))], chev);
-  var q = h('div', { class: 'fp-opquick' }), head = h('div', { class: 'fp-ophead' }, tb, bb || null, q), body = h('div', { class: 'fp-opbody' });
+  var districtName = String(o.district || '').trim();
+  var districtLabel = P('الحي', 'District');
+  var opDistrict = h('span', { class: 'fp-opdistrict', dir: 'auto', 'data-testid': 'opdistrict-' + o.id, 'data-missing': districtName ? 'false' : 'true', title: districtName ? districtLabel + ': ' + districtName : null,
+    style: 'display:inline-block;margin-inline-start:clamp(1px,2.7vw,36px);max-width:min(42vw,210px);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 8px;border:1px solid #dceae4;border-radius:7px;font-size:12px;font-weight:700;line-height:1.25;background:#f4f9f7;color:' + (districtName ? '#14534a' : '#586a64') }, districtName || P('الحي غير مسجّل', 'District not recorded'));
+  var q = h('div', { class: 'fp-opquick' }), head = h('div', { class: 'fp-ophead' }, tb, bb || null, opDistrict, q), body = h('div', { class: 'fp-opbody' });
   var kids = [].slice.call(card.children), quick = [];
   kids.forEach(function (k) { card.removeChild(k); });
   kids.forEach(function (k) { if (k.classList.contains('fp-actions') && !k.querySelector('select,input,.fp-presence')) quick.push(k); else body.appendChild(k); });
