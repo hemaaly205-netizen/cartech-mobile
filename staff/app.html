@@ -3641,9 +3641,20 @@ function renderOps(mode) {
   }
   var conf = null; // { id, kind }
   var upState = {};
+  var opsDonePending = Object.create(null);
+  function opsDoneEligible(o) {
+    var role = session && session.user && session.user.role;
+    return (role === 'admin' || role === 'ops') && can('orders') && ['inprogress', 'enroute', 'arrived'].indexOf(o.status) >= 0;
+  }
   function dangerRow(o) {
     var kinds = { cancel: ['إلغاء الطلب', 'ops_cancel', 'تأكيد إلغاء الطلب؟'], damage: ['يوجد ضرر', 'ops_damage', 'تأكيد: يوجد ضرر؟'] };
-    if (conf && conf.id === o.id) {
+    if (opsDonePending[o.id]) return h('div', { class: 'fp-actions', role: 'status' }, P('جاري إغلاق الطلب…', 'Closing order…'));
+    if (conf && conf.id === o.id && conf.kind === 'done' && opsDoneEligible(o)) {
+      return h('div', { class: 'fp-actions' }, h('span', null, P('تأكيد إغلاق الطلب داخل كارتك فقط؟', 'Close this order inside CarTech only?')),
+        h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'confirm-done-' + o.id, onclick: function (e) { opsCompleteSilent(o.id, e.currentTarget); } }, P('تأكيد الإغلاق', 'Confirm closure')),
+        h('button', { type: 'button', class: 'fp-btn', onclick: function () { conf = null; draw(); } }, P('تراجع', 'Back')));
+    }
+    if (conf && conf.id === o.id && conf.kind !== 'done') {
       var k = kinds[conf.kind];
       return h('div', { class: 'fp-actions' }, h('span', null, k[2]),
         h('button', { type: 'button', class: 'fp-btn fp-danger', 'data-testid': 'confirm-' + conf.kind + '-' + o.id, onclick: function (e) { doDanger(o.id, conf.kind, e.currentTarget); } }, 'تأكيد'),
@@ -3651,7 +3662,25 @@ function renderOps(mode) {
     }
     var btns = [h('button', { type: 'button', class: 'fp-btn fp-danger', 'data-testid': 'cancel-' + o.id, onclick: function () { conf = { id: o.id, kind: 'cancel' }; clear(msg); draw(); } }, kinds.cancel[0])];
     if (o.status !== 'damage') btns.push(h('button', { type: 'button', class: 'fp-btn fp-danger', 'data-testid': 'damage-' + o.id, onclick: function () { conf = { id: o.id, kind: 'damage' }; clear(msg); draw(); } }, kinds.damage[0]));
+    if (opsDoneEligible(o)) btns.push(h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'ops-done-' + o.id,
+      title: P('إغلاق داخلي دون إشعار إغلاق للعميل', 'Internal closure, no customer closure notification'),
+      onclick: function () { conf = { id: o.id, kind: 'done' }; clear(msg); draw(); } }, P('تم التقدير', 'Assessed')));
     return h('div', { class: 'fp-actions' }, btns);
+  }
+  function opsCompleteSilent(id, btn) {
+    if (btn.disabled || opsDonePending[id]) return;
+    btn.disabled = true; opsDonePending[id] = true; conf = null; clear(msg); draw();
+    call('ops_complete_silent', { order_id: id }).then(function (r) {
+      delete opsDonePending[id];
+      if (r.ok) {
+        msg.appendChild(h('div', { class: 'fp-okmsg', role: 'status' }, r.already ? P('الطلب مُغلق بالفعل', 'This order is already closed') : P('تم إغلاق الطلب داخل كارتك', 'Order closed inside CarTech')));
+        return load();
+      }
+      if (r.error === 'unauthorized') { session = null; return render(); }
+      var detail = r.error === 'forbidden' ? P('غير مسموح لهذا الحساب', 'Not allowed for this account') : r.error === 'bad_state' || r.error === 'order not found' ? P('الطلب لم يعد متاحًا للإغلاق', 'This order is no longer available for closure') : P('تعذر تأكيد الإغلاق. حدّث القائمة قبل إعادة المحاولة.', 'Could not confirm closure. Refresh before trying again.');
+      msg.appendChild(h('div', { class: 'fp-error', role: 'alert' }, detail));
+      return load();
+    });
   }
   function doDanger(id, kind, btn) {
     if (btn.disabled) return; btn.disabled = true; btn.textContent = 'جاري التنفيذ...'; clear(msg);

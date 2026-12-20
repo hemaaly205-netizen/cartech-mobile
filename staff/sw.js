@@ -1,5 +1,5 @@
 /* CarTech Staff PWA - app shell cache */
-var CACHE = 'ctc-staff-v19';
+var CACHE = 'ctc-staff-v20';
 var SHELL = [
   './',
   './index.html',
