@@ -2475,7 +2475,7 @@ function verStart(key, fn) {
   function tick() {
     if (__verKey !== key) return;
     if (document.hidden) return next();
-    call('orders_ver').then(function (r) {
+    call('orders_ver', tab === 'rep' && session && session.user && session.user.role === 'rep' ? {ctc_eta_config_tick:true} : {}).then(function (r) {
       if (__verKey !== key) return;
       if (r && r.ok) {
         if (__verLast === null) __verLast = r.v;
@@ -5784,5 +5784,5 @@ try { if (window.top !== window.self) window.top.postMessage({ __ctc: 'ready' },
 })();
 
 </script>
-<script  src="./ordering-panel.js?v=arrival-queue-every-open-2"></script>
+<script  src="./ordering-panel.js?v=arrival-assessment-minutes-3"></script>
 </body></html>
