@@ -58,12 +58,12 @@ function ctcArrivalPastArabic_(ymd){
   if(typeof ymd!=='string'||!/^20\d\d-\d\d-\d\d$/.test(ymd))return '';
   return (ymd.slice(8,10)+'/'+ymd.slice(5,7)).replace(/[0-9]/g,n=>'٠١٢٣٤٥٦٧٨٩'[Number(n)]);
 }
-function rowLabel(o){var h=o.arrivalHint||{},at=ctcArrivalArabic_(h.minute),past=ctcArrivalPastArabic_(h.past),tag=o.postponed?'مؤجل':o.status==='enroute'?'في الطريق':o.status==='arrived'?'الفني في الموقع':o.status==='new'?'جديد':o.slot?'موعد محفوظ: '+dateWords(o.preferred)+' · '+slotWords(o.slot):at&&h.kind==='arrival'?'الوصول التقريبي: '+at:past?'التاريخ المفضل انتهى: '+past:h.kind==='no_capacity'?'لا يوجد وقت متاح في الجولة':'لا يتوفر تقدير الآن';var heldPast=past&&tag.indexOf('التاريخ المفضل انتهى')<0?'التاريخ المفضل انتهى: '+past:'';var day=o.preferred&&!past&&!o.slot?'تاريخ مفضل: '+dateWords(o.preferred):h.kind==='arrival'&&h.date&&!o.preferred?'يوم الجولة: '+dateWords(h.date):'';return [o.district,tag,heldPast,day,!o.hasLocation?'موقع الطلب غير متاح':''].filter(Boolean).join(' · ');}
+function rowLabel(o){var h=o.arrivalHint||{},at=ctcArrivalArabic_(h.minute),past=ctcArrivalPastArabic_(h.past),day=ctcArrivalPastArabic_(h.date);var base=h.kind==='arrival'&&at?'الوصول التقريبي: '+at+(day?' · يوم '+day:''):h.kind==='recorded'&&at?'وصل الفني: '+at+(day?' · يوم '+day:''):o.postponed?'مؤجل':o.status==='arrived'?'الفني في الموقع':o.status==='new'?'جديد':'الوصول التقريبي: لا يتوفر موقع لحساب الوقت';var saved=o.slot?'موعد محفوظ: '+dateWords(o.preferred)+' · '+slotWords(o.slot):'';return [o.district,saved,past?'التاريخ المفضل انتهى: '+past:'',base,o.preferred&&!past&&!o.slot?'تاريخ مفضل: '+dateWords(o.preferred):''].filter(Boolean).join(' · ');}
 preview.onclick=function(){var day=date.value,chosen=tech.value,serial=++seq;clear('');if(!chosen){result.textContent='اختر فنيًا أولًا.';return;}result.textContent='جارٍ إعداد المعاينة…';rpc('ctc_visit_appointments_preview_v1',{mode:'open_route',date:day,rep_id:chosen},function(r){
  if(serial!==seq||day!==date.value||chosen!==tech.value)return;clear('');if(!r||!r.ok||!Array.isArray(r.orders)){result.textContent=errors(r&&r.error);return;}
  heading(r.technician+' · '+r.orders.length+' طلب مفتوح');line('الترتيب الآن: '+anchorLabel(r));
  if(r.orders.length)listItems(r.orders,rowLabel);else line('لا توجد طلبات مفتوحة لهذا الفني.');
- if(r.orders.some(o=>o.arrivalHint&&o.arrivalHint.kind==='arrival'))line('أوقات الوصول تقريبية حسب خط السير، ولا تُحفظ أو تحجز سعة فعلية.');
+ if(r.orders.some(o=>o.arrivalHint&&o.arrivalHint.kind==='arrival'))line('أوقات الوصول تقديرية حسب ترتيب الجولة ولا تغيّر المواعيد المحفوظة.');
  if(r.forecast){heading('فترات الزيارة المقترحة لتاريخ المعاينة');if(r.forecast.ok){line(dateWords(r.forecast.date)+' · بداية الجولة: '+r.forecast.anchor);listItems(r.forecast.orders,o=>[o.district,slotWords(o.slot)].filter(Boolean).join(' · '));}else line(errors(r.forecast.error));}
  line('المعاينة فقط. المواعيد لا تُحفَظ، ولا تُرسَل رسائل.');
 });};

@@ -2410,15 +2410,21 @@ function ctcArrivalPastArabic_(ymd){
   return (ymd.slice(8,10)+'/'+ymd.slice(5,7)).replace(/[0-9]/g,n=>'٠١٢٣٤٥٦٧٨٩'[Number(n)]);
 }
 function ctcTechEtaCard_(o, role, screen) {
-  if(role!=='rep'||screen!=='rep'||!o.techEta)return null;
+  if(role!=='rep'||screen!=='rep')return null;
   const eta=o.techEta, slots={'8-10':'٨–١٠ ص','10-12':'١٠ ص–١٢ ظ','12-2':'١٢ ظ–٢ م','2-4':'٢–٤ م','4-6':'٤–٦ م'};
-  if(eta.kind==='arrival'&&ctcArrivalArabic_(eta.minute)){const hr=Math.floor(eta.minute/60),en=(hr%12||12)+':'+String(eta.minute%60).padStart(2,'0')+' '+(hr<12?'AM':'PM');const time=drow('clock',P('الوصول التقريبي','Approximate arrival'),P(ctcArrivalArabic_(eta.minute),en)),day=ctcArrivalPastArabic_(eta.date);return day?[time,drow('cal',P('يوم الجولة','Route date'),P(day,eta.date.slice(8,10)+'/'+eta.date.slice(5,7)))]:time;}
-  const past=ctcArrivalPastArabic_(eta.past), pastRow=past?drow('cal',P('التاريخ المفضل انتهى','Preferred date has passed'),P(past,eta.past.slice(8,10)+'/'+eta.past.slice(5,7))):null;
-  if(eta.kind==='existing'&&Object.hasOwn(slots,eta.slot))return [drow('clock',P('الفترة المسجلة','Booked window'),P(slots[eta.slot],eta.slot)),pastRow];
-  if(eta.kind==='past')return pastRow;
-  if(eta.kind==='postponed'&&pastRow)return [drow('clock',P('الوصول التقريبي','Approximate arrival'),P('الطلب مؤجل','Visit postponed')),pastRow];
-  const status={ongoing:['الزيارة جارية','Visit underway'],postponed:['الطلب مؤجل','Visit postponed'],no_capacity:['لا يوجد وقت متاح في الجولة','No time available in this round'],unavailable:['لا يتوفر تقدير الآن','Estimate unavailable']};
-  return Object.hasOwn(status,eta.kind)?drow('clock',P('الوصول التقريبي','Approximate arrival'),P(...status[eta.kind])):null;
+  if(!eta)return null;
+  const past=ctcArrivalPastArabic_(eta.past),day=ctcArrivalPastArabic_(eta.date),at=ctcArrivalArabic_(eta.minute);
+  const pastRow=past?drow('cal',P('التاريخ المفضل انتهى','Preferred date has passed'),P(past,eta.past.slice(8,10)+'/'+eta.past.slice(5,7))):null;
+  const savedRow=Object.hasOwn(slots,eta.slot)?drow('clock',P('الفترة المسجلة','Booked window'),P(slots[eta.slot],eta.slot)):null;
+  const dayEn=day?' · on '+eta.date.slice(8,10)+'/'+eta.date.slice(5,7):'';
+  if(at&&(eta.kind==='arrival'||eta.kind==='recorded')){
+    const h=Math.floor(eta.minute/60), en=(h%12||12)+':'+String(eta.minute%60).padStart(2,'0')+' '+(h<12?'AM':'PM');
+    return [savedRow,pastRow,drow('clock',eta.kind==='arrival'?P('الوصول التقريبي','Approximate arrival'):P('وصل الفني','Technician arrived'),P(at+(day?' · يوم '+day:''),en+dayEn))];
+  }
+  if(eta.kind==='postponed')return [savedRow,pastRow,drow('clock',P('الوصول التقريبي','Approximate arrival'),P('الطلب مؤجل','Visit postponed'))];
+  if(eta.kind==='onsite')return [savedRow,pastRow,drow('clock',P('الوصول','Arrival'),P('الفني في الموقع','Technician on site'))];
+  if(eta.kind==='new')return [savedRow,pastRow,drow('clock',P('الوصول التقريبي','Approximate arrival'),P('لم يدخل جولة الفني بعد','Not on the technician’s route yet'))];
+  return [savedRow,pastRow,drow('clock',P('الوصول التقريبي','Approximate arrival'),P('لا يتوفر موقع لحساب الوقت','No location to estimate arrival'))];
 }
 
 function orderCard(o, extra, compact) {
@@ -5778,5 +5784,5 @@ try { if (window.top !== window.self) window.top.postMessage({ __ctc: 'ready' },
 })();
 
 </script>
-<script  src="./ordering-panel.js?v=arrival-minutes-preview-1"></script>
+<script  src="./ordering-panel.js?v=arrival-queue-every-open-2"></script>
 </body></html>
