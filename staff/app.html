@@ -1016,6 +1016,13 @@ svg.leaflet-image-layer.leaflet-interactive path {
 .fp-tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
 .fp-tile{background:#effaf7;border:1px solid #bfe3d9;border-radius:10px;padding:8px 6px;text-align:center}
 .fp-tile b{display:block;font-size:22px;color:#075e54}.fp-tile span{font-size:12px;color:#333}.fp-tile-w{grid-column:1/-1}
+.perf-wrap{background:#f7fbfa;border-color:#dce8e5;padding:clamp(12px,2vw,24px);color:#173f38}
+.perf-banner{display:flex;justify-content:space-between;gap:15px;align-items:flex-start;border-radius:15px;background:#083e35;color:#fff;padding:clamp(15px,3vw,24px);margin:0 0 12px}
+.perf-overline,.perf-banner p,.perf-date span{color:#ceeee5;font-size:12px}.perf-banner h3{margin:7px 0 4px;font-size:clamp(22px,3vw,28px);line-height:1.28}.perf-banner p{margin:0;line-height:1.65}.perf-date{display:grid;gap:4px;border:1px solid #45796e;padding:7px 9px;border-radius:9px;text-align:center;white-space:nowrap}.perf-date b{font-size:13px}.perf-filters{margin:12px 0 16px}
+.perf-list{display:grid;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.perf-tech{background:#fff;border:1px solid #d5e7e1;border-radius:13px;padding:13px;min-width:0}.perf-tech h4{margin:0 0 9px;font-size:17px}.perf-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}.perf-pair div{padding:8px 10px;border-radius:10px;background:#f1f6f8;border:1px solid #dbe7e9;min-width:0}.perf-pair .perf-done{background:#e6f4ee;border-color:#baddcd}.perf-pair dt{font-weight:700;font-size:12px}.perf-pair dd{font-size:26px;line-height:1.15;font-weight:800;margin:3px 0 0;font-variant-numeric:tabular-nums}.perf-note,.perf-emptytext{margin:9px 0 0;color:#4e6c62;font-size:12px;line-height:1.7}.perf-emptytext{display:block}.perf-details summary{cursor:pointer;color:#0b6554;font-size:13px;font-weight:700;margin-top:10px}.perf-table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed;text-align:start;margin-top:6px}.perf-table th,.perf-table td{padding:6px 3px;border-bottom:1px solid #e4edeb;text-align:start;overflow-wrap:anywhere}.perf-table th{font-weight:700;color:#527166}.perf-more{margin-top:7px}.perf-more[hidden]{display:none}
+@media(max-width:720px){.perf-list{grid-template-columns:1fr}}@media(max-width:500px){.perf-banner{display:block}.perf-date{display:inline-grid;margin-top:9px}}
+.perf-filter-label{margin:14px 0 5px;font-size:13px;color:#21524a}.perf-filters{margin-top:5px}
+.perf-visit{border-top:1px solid #dce8e5;margin-top:9px;padding-top:2px}
 .ra-wrap{margin:14px 0;padding:16px;background:#fff;border:1px solid #d5e6e1;border-radius:16px;box-shadow:0 4px 16px rgba(7,94,84,.07)}
 .ra-head h3{margin:0;font-size:18px;color:#075e54}.ra-head small{color:#5c6f6b;font-size:12px}
 .ra-chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
@@ -3090,71 +3097,49 @@ function renderOps(mode) {
     load(); return box;
   }
 
-  var ana = { k: 'today', from: '', to: '', data: null, busy: false, err: '' };
-  function raToday() { return new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10); }
-  function raAdd(s, n) { var d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
-  function raRange() {
-    var t = raToday();
-    if (ana.k === 'today') return [t, t];
-    if (ana.k === 'yesterday') return [raAdd(t, -1), raAdd(t, -1)];
-    if (ana.k === 'd7') return [raAdd(t, -6), t];
-    if (ana.k === 'month') return [t.slice(0, 8) + '01', t];
-    if (ana.k === 'custom') return [ana.from, ana.to];
-    return ['', ''];
-  }
-  function raMin(x) {
-    if (!x || x.avg === null || x.avg === undefined) return '—';
-    var m = Math.round(x.avg);
-    if (m < 60) return m + ' ' + P('د', 'min');
-    return Math.floor(m / 60) + ' ' + P('س', 'h') + ' ' + (m % 60) + ' ' + P('د', 'min');
-  }
-  function loadAna() {
-    var r = raRange(); ana.busy = true; ana.err = ''; drawAna();
-    call('rep_analytics', { from: r[0], to: r[1] }).then(function (res) {
-      ana.busy = false;
-      if (!res.ok) { if (res.error === 'unauthorized') { session = null; return render(); } ana.err = res.error === 'forbidden' ? 'هذه الشاشة لا تتوفر لهذا الحساب' : res.error === 'network' ? netMsg(res) : 'تعذر تحميل التحليل'; ana.data = null; }
-      else ana.data = res;
-      drawAna();
+  var ana = { k:'today', from:'', to:'', data:null, busy:false, err:'', seq:0 };
+  function raToday(){return new Date(Date.now()+3*3600000).toISOString().slice(0,10);}
+  function raAdd(s,n){var d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+  function raRange(){var t=raToday(),k=ana.k;return k==='today'?[t,t]:k==='yesterday'?[raAdd(t,-1),raAdd(t,-1)]:k==='d7'?[raAdd(t,-6),t]:k==='month'?[t.slice(0,8)+'01',t]:k==='custom'?[ana.from,ana.to]:['',''];}
+  function loadAna(){
+    var r=raRange(), seq=++ana.seq; ana.err='';ana.data=null;
+    if(r[0]&&r[1]&&r[0]>r[1]){ana.busy=false;ana.err=P('تاريخ البداية بعد تاريخ النهاية.','The start date is after the end date.');drawAna();return;}
+    if(ana.k==='custom'&&(!r[0]||!r[1])){ana.busy=false;ana.err=P('حدد تاريخ البداية والنهاية.','Choose a start and end date.');drawAna();return;}
+    ana.busy=true;drawAna();
+    call('rep_analytics',{from:r[0],to:r[1],perf_version:3}).then(function(res){
+      if(seq!==ana.seq)return;ana.busy=false;
+      if(!res.ok||res.version!==3){if(res.error==='unauthorized'){session=null;return render();}ana.err=res.error==='forbidden'?P('التحليل غير متاح لهذا الحساب.','This report is not available to this account.'):P('تعذر تحميل التحليل. جرّب التحديث.','Could not load the report. Try refreshing.');}
+      else ana.data=res;drawAna();
     });
   }
-  function raM(label, val, sub) { return h('div', { class: 'ra-m' }, h('span', null, label), h('b', null, val), sub ? h('small', null, sub) : null); }
-  function raCard(r) {
-    var net = r.total - r.canceled - r.damage, rate = net > 0 ? Math.round(r.done * 100 / net) : 0;
-    var tr = r.tr || {}, called = r.tracked ? r.called + ' / ' + r.tracked : '—';
-    return h('div', { class: 'ra-card', 'data-testid': 'ra-rep-' + r.phone },
-      h('div', { class: 'ra-ch' }, h('div', { class: 'ra-av' }, String(r.name || '؟').charAt(0)), h('div', { class: 'ra-nm' }, h('b', null, r.name || r.phone), h('small', null, P('معدل الإنجاز ', 'Completion rate ') + rate + '%')), h('div', { class: 'ra-rate' }, rate + '%')),
-      h('div', { class: 'ra-nums' }, h('div', { class: 'ra-n ra-ok' }, h('b', null, r.done), h('span', null, P('أنجز', 'Completed'))), h('div', { class: 'ra-n ra-wait' }, h('b', null, r.remaining), h('span', null, P('متبقي', 'Remaining'))), h('div', { class: 'ra-n' }, h('b', null, r.total), h('span', null, P('الإجمالي', 'Total')))),
-      h('div', { class: 'ra-bar', role: 'img', 'aria-label': rate + '%' }, h('i', { style: 'width:' + rate + '%' })),
-      h('div', { class: 'ra-grid' },
-        raM(P('الإسناد ← متوجه', 'Assigned → en route'), raMin(tr.a2e), tr.a2e && tr.a2e.n ? '(' + tr.a2e.n + ')' : ''),
-        raM(P('متوجه ← وصل', 'En route → arrived'), raMin(tr.e2a), tr.e2a && tr.e2a.n ? '(' + tr.e2a.n + ')' : ''),
-        raM(P('وصل ← تم التقدير', 'Arrived → done'), raMin(tr.a2d), tr.a2d && tr.a2d.n ? '(' + tr.a2d.n + ')' : ''),
-        raM(P('الإسناد ← تم التقدير', 'Assigned → done'), raMin(tr.t2d), tr.t2d && tr.t2d.n ? '(' + tr.t2d.n + ')' : ''),
-        raM(P('اتصل بالعميل', 'Called customer'), called, r.tracked ? P('لم يتصل: ', 'Not called: ') + r.not_called : ''),
-        raM(P('أكد العميل تواجده', 'Customer confirmed present'), r.present, r.absent ? P('لم يؤكد: ', 'Not confirmed: ') + r.absent : ''),
-        raM(P('ملغي', 'Canceled'), r.canceled), raM(P('ضرر', 'Damage'), r.damage), raM(P('مؤجل', 'Postponed'), r.postponed), raM(P('دفع مسجل', 'Payment recorded'), r.paid)));
+  function perfPair(r){return h('dl',{class:'perf-pair'},
+    h('div',{class:'perf-done'},h('dt',null,P('تم التقدير','Assessed')),h('dd',{'data-testid':'perf-done'},String(r.done))),
+    h('div',{class:'perf-open'},h('dt',null,P('قيد التنفيذ الآن','In progress now')),h('dd',{'data-testid':'perf-inprogress'},String(r.inprogress))));}
+  function perfTech(r,i) {
+    var b=h('article',{class:'perf-tech','data-testid':'perf-tech-'+i},h('h4',null,r.name),perfPair(r));
+    if(!r.done){b.appendChild(h('small',{class:'perf-emptytext'},P('لا توجد تقديرات مسجّلة في الفترة.','No assessments in this period.')));return b;}
+    var cursor=0, body=h('tbody'),more=h('button',{type:'button',class:'ra-chip perf-more',onclick:next},P('عرض المزيد','Show more'));
+    function next(){r.completed.slice(cursor,cursor+10).forEach(function(o){body.appendChild(h('tr',null,h('td',null,ltr(o.id)),h('td',null,ltr(o.done_at))));});cursor+=10;more.hidden=cursor>=r.completed.length;}
+    var tab=h('table',{class:'perf-table'},h('thead',null,h('tr',null,h('th',{scope:'col'},P('رقم الحجز','Booking no.')),h('th',{scope:'col'},P('تاريخ التقدير','Assessment date')))),body);
+    var details=h('details',{class:'perf-details'},h('summary',null,P('عرض تواريخ التقدير','Show assessment dates')),tab,more);next();b.appendChild(details);return b;
   }
-  function drawAna() {
-    clear(anaEl);
-    anaEl.appendChild(h('div', { class: 'ra-head' }, h('h3', null, P('تحليل أداء الفنيين', 'Technician performance')), h('small', null, P('من لحظة الإسناد حتى تم التقدير', 'From assignment to completion'))));
-    var chips = [['today', 'اليوم', 'Today'], ['yesterday', 'أمس', 'Yesterday'], ['d7', 'آخر 7 أيام', 'Last 7 days'], ['month', 'هذا الشهر', 'This month'], ['all', 'الكل', 'All'], ['custom', 'فترة مخصصة', 'Custom']];
-    anaEl.appendChild(h('div', { class: 'ra-chips', role: 'group', 'aria-label': 'الفترة' }, chips.map(function (x) { return h('button', { type: 'button', class: 'ra-chip' + (ana.k === x[0] ? ' is-on' : ''), 'aria-pressed': String(ana.k === x[0]), onclick: function () { ana.k = x[0]; if (x[0] === 'custom') { if (!ana.from) ana.from = raAdd(raToday(), -6); if (!ana.to) ana.to = raToday(); } loadAna(); } }, P(x[1], x[2])); })));
-    if (ana.k === 'custom') anaEl.appendChild(h('div', { class: 'ra-dates' },
-      h('label', null, P('من', 'From'), h('input', { type: 'date', class: 'fp-input', value: ana.from, 'aria-label': 'من تاريخ', onchange: function (e) { ana.from = e.target.value; loadAna(); } })),
-      h('label', null, P('إلى', 'To'), h('input', { type: 'date', class: 'fp-input', value: ana.to, 'aria-label': 'إلى تاريخ', onchange: function (e) { ana.to = e.target.value; loadAna(); } }))));
-    if (ana.busy) { anaEl.appendChild(h('div', { class: 'fp-empty' }, P('جاري التحميل...', 'Loading...'))); return; }
-    if (ana.err) { anaEl.appendChild(h('div', { class: 'fp-error', role: 'alert' }, ana.err)); return; }
-    var d = ana.data; if (!d) return;
-    var t = d.totals || {};
-    anaEl.appendChild(h('div', { class: 'ra-tot' },
-      h('div', null, h('b', null, t.total || 0), h('span', null, P('طلبات مسندة', 'Assigned orders'))),
-      h('div', { class: 'ra-ok' }, h('b', null, t.done || 0), h('span', null, P('أنجزت', 'Completed'))),
-      h('div', { class: 'ra-wait' }, h('b', null, t.remaining || 0), h('span', null, P('متبقية', 'Remaining'))),
-      h('div', null, h('b', null, (t.canceled || 0) + (t.damage || 0)), h('span', null, P('ملغي / ضرر', 'Canceled / damage')))));
-    if (!(d.reps || []).length) anaEl.appendChild(h('div', { class: 'fp-empty' }, P('لا توجد طلبات مسندة لفنيين في هذه الفترة', 'No assigned orders in this period')));
-    else anaEl.appendChild(h('div', { class: 'ra-list' }, d.reps.map(raCard)));
-    if (can('tracklog')) anaEl.appendChild(visitLogBox());
-    anaEl.appendChild(h('div', { class: 'ra-note' }, P('المدد ومؤشر الاتصال تعتمد على سجل الإجراءات، وتشمل الطلبات المسجلة منذ ', 'Durations and call tracking rely on the audit log and cover orders recorded since ') + (d.audit_since || '—') + P('. الطلبات الأقدم تظهر فيها «—». الرقم بين القوسين هو عدد الطلبات المحتسبة.', '. Older orders show "—". The number in brackets is the orders counted.') + (t.unassigned ? ' ' + P('طلبات بلا فني في الفترة: ', 'Unassigned orders in the period: ') + t.unassigned : '')));
+  function drawAna(){
+    clear(anaEl);anaEl.classList.add('perf-wrap');var r=raRange(), span=r[0]===r[1]?r[0]:r.join(' / ');
+    anaEl.appendChild(h('header',{class:'perf-banner'},h('div',null,h('span',{class:'perf-overline'},P('إدارة العمليات','Operations')),h('h3',null,P('تحليل أداء الفنيين','Technician performance')),h('p',null,P('التقديرات حسب تاريخ التقدير. قيد التنفيذ هو العدد الحالي.','Assessments use the assessment date. In progress is the current count.'))),h('div',{class:'perf-date'},h('span',null,P('توقيت الرياض','Riyadh time')),h('b',null,ltr(span||P('كل التواريخ','All dates'))))));
+    var chips=[['today','اليوم','Today'],['yesterday','أمس','Yesterday'],['d7','آخر 7 أيام','Last 7 days'],['month','هذا الشهر','This month'],['all','الكل','All'],['custom','فترة مخصصة','Custom']];
+    anaEl.appendChild(h('h4',{class:'perf-filter-label'},P('فلتر تاريخ التقدير','Assessment date filter')));
+    anaEl.appendChild(h('div',{class:'ra-chips perf-filters',role:'group','aria-label':P('تاريخ التقدير','Assessment date')},chips.map(function(x){return h('button',{type:'button',class:'ra-chip'+(ana.k===x[0]?' is-on':''),'aria-pressed':String(ana.k===x[0]),onclick:function(){ana.k=x[0];if(ana.k==='custom'){if(!ana.from)ana.from=raAdd(raToday(),-6);if(!ana.to)ana.to=raToday();}loadAna();}},P(x[1],x[2]));})));
+    if(ana.k==='custom')anaEl.appendChild(h('div',{class:'ra-dates'},h('label',null,P('من تاريخ التقدير','Assessment date from'),h('input',{type:'date',class:'fp-input',value:ana.from,'aria-label':P('من تاريخ','Start date'),onchange:function(e){ana.from=e.target.value;loadAna();}})),h('label',null,P('إلى تاريخ التقدير','Assessment date to'),h('input',{type:'date',class:'fp-input',value:ana.to,'aria-label':P('إلى تاريخ','End date'),onchange:function(e){ana.to=e.target.value;loadAna();}}))));
+    if(ana.busy){anaEl.appendChild(h('div',{class:'fp-empty',role:'status'},P('جاري تحميل التحليل…','Loading analytics…')));return;}
+    if(ana.err){anaEl.appendChild(h('div',{class:'fp-error',role:'alert'},ana.err));return;}var d=ana.data;if(!d)return;var t=d.totals||{};
+    if(!(d.reps||[]).length)anaEl.appendChild(h('div',{class:'fp-empty'},P('لا يوجد نشاط فني موثّق.','No technician activity recorded.')));
+    else anaEl.appendChild(h('div',{class:'perf-list'},d.reps.map(perfTech)));
+    var notes=[P('تم التقدير: ما أغلقه الفني بنفسه. قيد التنفيذ: حالة الطلب الحالية، ولا تتغيّر بفلتر التاريخ.','Assessed: closed by the technician. In progress: the current order status, not date-filtered.')];
+    if(t.ops)notes.push(P('إغلاق من العمليات خارج إنجاز الفنيين: ','Operations closures not credited to technicians: ')+t.ops);
+    if(t.unknown)notes.push(P('إغلاقات لم يُوثّق من أغلقها: ','Closures without verified actor: ')+t.unknown);
+    if(t.unassigned)notes.push(P('طلبات قيد التنفيذ لا يمكن نسبتها لفني موثّق: ','In-progress orders without a verified assignee: ')+t.unassigned);
+    anaEl.appendChild(h('p',{class:'perf-note'},notes.join(' · ')));
+    if(can('tracklog')){var log=h('details',{class:'perf-details perf-visit'},h('summary',null,P('سجل دخول وخروج الفنيين من الأحياء','Technician district visit log')));log.addEventListener('toggle',function(){if(log.open&&log.children.length===1)log.appendChild(visitLogBox());});anaEl.appendChild(log);}
   }
 
   function inPeriod(o) {
