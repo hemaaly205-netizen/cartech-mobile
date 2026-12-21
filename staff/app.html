@@ -1516,7 +1516,7 @@ function call(action, data) {
   var payload = Object.assign({ action: action, token: (session && session.token) || '' }, data || {});
   if (['rep_daily_stats', 'list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_loc_me', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
   return new Promise(function (res0) {
-    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } res0(r); };
+    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); __ordCache.visitLiveAt = Date.now(); } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } res0(r); };
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(function (r) { res(r || { ok: false, error: 'empty' }); })
         .withFailureHandler(function (e) { res({ ok: false, error: 'network', detail: String((e && e.message) || e) }); })
@@ -3500,13 +3500,70 @@ function renderOps(mode) {
     var url = URL.createObjectURL(blob), a = h('a', { href: url, download: 'الطلبات-' + ofIso(new Date()) + '.xlsx' });
     document.body.appendChild(a); a.click(); setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 4000);
   }
+  // Read-only visit export: uses the existing Operations list response, never a new request.
+  var visitDate = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10), visitTech = '', visitOverlay = null;
+  var visitSlots = {'8-10':'08:00–10:00','10-12':'10:00–12:00','12-2':'12:00–14:00','2-4':'14:00–16:00','4-6':'16:00–18:00'};
+  function visitCan() { return !!(mode === 'ops' && view === 'orders' && session && session.user && (tab === 'ops' || tab === 'admin') && can('orders') && can('queue_order')); }
+  function visitSnap() {
+    var src = __ordCache, age = src && Date.now() - src.visitLiveAt;
+    if (!visitCan() || !root.contains(dateBar) || !src || !session.token || src.t !== session.token || !Array.isArray(src.orders) || !(age >= 0 && age <= 120000)) return null;
+    return src;
+  }
+  function visitRows(src, day, tech) {
+    if (!src || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+    return src.orders.filter(function(o){ return String(o.preferred_date || '').slice(0,10) === day && o.order_id && o.assigned_rep_phone && (!tech || String(o.assigned_rep_phone) === tech) && !/^(?:cancelled|canceled|damage)$/.test(String(o.status || '')); }).map(function(o){
+      var held = o.postponed === true || /^(?:1|yes|true)$/i.test(String(o.postponed || ''));
+      var slot = !held && Object.prototype.hasOwnProperty.call(visitSlots, o.appointment_slot) ? visitSlots[o.appointment_slot] : '';
+      return [String(o.order_id), String(o.district_text || ''), String(o.assigned_rep_name || ''), day, slot, held ? 'مؤجل' : (!slot ? 'يحتاج مراجعة' : (o.status === 'done' ? 'تم التقدير' : 'نافذة محفوظة'))];
+    }).sort(function(a,b){ return (a[4] || '99').localeCompare(b[4] || '99') || a[0].localeCompare(b[0]); });
+  }
+  function visitClose() { if (visitOverlay && visitOverlay.parentElement) visitOverlay.remove(); visitOverlay = null; var b = document.querySelector('[data-testid=visit-export-open]'); if (b) b.focus(); }
+  function visitOpen() {
+    if (!visitCan()) return;
+    if (visitOverlay) visitClose();
+    var heading = h('h2', { id: 'visit-export-title', style: 'margin:0;font-size:20px' }, 'تصدير مواعيد الزيارات');
+    var notice = h('p', { style: 'margin:8px 0 12px;color:#52645d;line-height:1.6' }, 'نسخة للمتابعة فقط. يعرض الملف نوافذ الزيارات المحفوظة بتوقيت الرياض، وليس وقت وصول حي أو تأكيد وصول رسالة واتساب.');
+    var dayIn = h('input',{type:'date',id:'visit-export-day',class:'fp-input',value:visitDate,dir:'ltr',style:'min-height:44px;width:100%;margin:0'});
+    var techIn = h('select',{id:'visit-export-tech',class:'fp-input',style:'min-height:44px;width:100%;margin:0'});
+    var status = h('p', {role:'status',style:'color:#32544a;min-height:21px;margin:12px 0'});
+    var download = h('button',{type:'button',class:'fp-btn fp-main','data-testid':'visit-export-download',style:'min-height:44px'},'تنزيل Excel');
+    var cancel = h('button',{type:'button',class:'fp-btn',style:'min-height:44px',onclick:visitClose},'إغلاق');
+    function update() {
+      visitDate = dayIn.value; visitTech = techIn.value;
+      var src = visitSnap(), rows = visitRows(src,visitDate,visitTech);
+      status.textContent = !src ? 'البيانات غير حديثة. أغلق النافذة واضغط تحديث في إدارة العمليات ثم حاول مرة أخرى.' : (!visitDate ? 'اختر يوم الزيارة.' : (rows.length ? 'زيارات مطابقة: ' + rows.length : 'لا توجد زيارات مطابقة لليوم والفني المحددين.'));
+      download.disabled = !src || !rows.length;
+      return {src:src,rows:rows};
+    }
+    var src = visitSnap(), names = new Map();
+    if (src) src.orders.forEach(function(o){ if(o.assigned_rep_phone && o.assigned_rep_name) names.set(String(o.assigned_rep_phone), String(o.assigned_rep_name)); });
+    techIn.appendChild(h('option',{value:''},'كل الفنيين'));
+    Array.from(names).sort(function(a,b){return a[1].localeCompare(b[1],'ar');}).forEach(function(x){techIn.appendChild(h('option',{value:x[0]},x[1]));});
+    techIn.value = names.has(visitTech) ? visitTech : '';
+    dayIn.onchange = techIn.onchange = update;
+    download.onclick = function(){
+      var v = update(); if (!v.src || !v.rows.length) return;
+      var headers = ['رقم الحجز','الحي','فني التقدير','تاريخ الزيارة','نافذة الزيارة المحفوظة','حالة الموعد'];
+      var meta = [['ملف متابعة فقط'],['الوقت بتوقيت الرياض'],['وقت قراءة السجل', new Date(v.src.visitLiveAt + 3 * 3600000).toISOString().slice(0,19).replace('T',' ')],['المواعيد المسجلة في كارتك؛ لا يثبت الملف إرسال أو وصول رسالة واتساب.'],['الخانة الفارغة لا تعني موعدًا مؤكدًا.'],['تعديل الملف لا يغيّر أي موعد أو يرسل أي رسالة.']];
+      var blob; try { blob = finXlsx([{name:'مواعيد الزيارات',rows:[headers].concat(v.rows),visitLayout:{widths:[23,33,24,16,28,21],table:true}},{name:'عن التصدير',rows:meta,visitLayout:{widths:[74,24]}}]); } catch(e) { status.textContent = 'تعذر إنشاء ملف Excel.'; return; }
+      var url = URL.createObjectURL(blob), a = h('a',{href:url,download:'مواعيد-الزيارات-' + visitDate + '.xlsx'});
+      document.body.appendChild(a); a.click(); setTimeout(function(){a.remove(); URL.revokeObjectURL(url);},4000);
+    };
+    var fields = h('div',{style:'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px'},
+      h('label',{for:'visit-export-day',style:'display:grid;gap:5px'},'يوم الزيارة',dayIn),
+      h('label',{for:'visit-export-tech',style:'display:grid;gap:5px'},'فني التقدير',techIn));
+    var box = h('div',{role:'dialog','aria-modal':'true','aria-labelledby':'visit-export-title',style:'width:min(520px,100%);padding:18px;box-sizing:border-box;border-radius:14px;background:#fff;box-shadow:0 15px 40px #0004;max-height:88vh;overflow:auto'},heading,notice,fields,status,h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},download,cancel));
+    visitOverlay = h('div',{dir:'rtl',style:'position:fixed;inset:0;padding:12px;display:flex;align-items:center;justify-content:center;background:#0007;z-index:100000',onclick:function(e){if(e.target===visitOverlay)visitClose();},onkeydown:function(e){if(e.key==='Escape'){e.preventDefault();visitClose();}else if(e.key==='Tab'){var fs=[dayIn,techIn,download,cancel].filter(function(x){return !x.disabled;});if(e.shiftKey&&document.activeElement===fs[0]){e.preventDefault();fs[fs.length-1].focus();}else if(!e.shiftKey&&document.activeElement===fs[fs.length-1]){e.preventDefault();fs[0].focus();}}}},box);
+    document.body.appendChild(visitOverlay); update(); dayIn.focus();
+  }
   function drawDateBar() {
     clear(dateBar);
     var chips = ofA.conds.map(function (k) { var f = ofDef(k), v = ofA.F[k]; if (!f || !v) return null; return h('span', { style: 'padding:4px 10px;border-radius:999px;background:#eef3f2;color:#0b4f46;font-size:13px;white-space:nowrap' }, f.l + ' ' + (f.t === 'text' ? 'يحتوي' : 'هو') + ' ' + ofLabel(f, v)); }).filter(Boolean);
     dateBar.appendChild(h('div', { class: 'fp-card', style: 'display:block;width:100%;box-sizing:border-box' },
       h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%' },
         h('button', { type: 'button', class: 'fp-btn fp-main', 'data-testid': 'of-open', onclick: ofOpen }, '⚙ الفلتر (' + chips.length + ')'),
-        h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'of-xlsx', onclick: ofExport }, '⬇ تحميل Excel')),
+        h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'of-xlsx', onclick: ofExport }, '⬇ تحميل Excel'),
+        visitCan() ? h('button', { type: 'button', class: 'fp-btn', 'data-testid': 'visit-export-open', onclick: visitOpen }, 'تصدير مواعيد الزيارات') : null),
       chips.length ? h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px' }, chips) : null));
   }
   var opsPage = 1, opsSig = '', PAGE = 10;
@@ -4425,24 +4482,28 @@ function finXml(s) { return String(s == null ? '' : s).replace(/[\u0000-\u0008\u
 function finColName(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
 function finXlsx(sheets) {
   var hd = '<'+'?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  var files = [];
-  files.push({ name: '[Content_Types].xml', text: hd + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' + sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>' });
+  var files = [], visitStyled = sheets.some(function(s){ return !!s.visitLayout; });
+  files.push({ name: '[Content_Types].xml', text: hd + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' + sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + (visitStyled ? '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' : '') + '</Types>' });
   files.push({ name: '_rels/.rels', text: hd + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' });
   files.push({ name: 'xl/workbook.xml', text: hd + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + finXml(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>' });
-  files.push({ name: 'xl/_rels/workbook.xml.rels', text: hd + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '</Relationships>' });
+  files.push({ name: 'xl/_rels/workbook.xml.rels', text: hd + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + (visitStyled ? '<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' : '') + '</Relationships>' });
+  if (visitStyled) files.push({name:'xl/styles.xml',text:hd+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B5A50"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD9E4E1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right" vertical="center" indent="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1"><alignment horizontal="right" vertical="center" indent="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'});
   sheets.forEach(function (s, i) {
     var nc = s.rows.reduce(function (m, r) { return Math.max(m, r.length); }, 1);
-    var x = hd + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><cols><col min="1" max="' + nc + '" width="20" customWidth="1"/></cols><sheetData>';
+    var lay = s.visitLayout, columns = lay ? lay.widths.map(function (w,j) { return '<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+w+'" customWidth="1"/>'; }).join('') : '<col min="1" max="' + nc + '" width="20" customWidth="1"/>';
+    var page = lay ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : '';
+    var sheetView = lay && lay.table ? '<sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView>' : '<sheetView rightToLeft="1" workbookViewId="0"/>';
+    var x = hd + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+page+'<sheetViews>'+sheetView+'</sheetViews><cols>'+columns+'</cols><sheetData>';
     s.rows.forEach(function (r, ri) {
-      x += '<row r="' + (ri + 1) + '">';
+      x += '<row r="' + (ri + 1) + '"' + (lay ? ' ht="'+(ri===0?25:21)+'" customHeight="1"' : '') + '>';
       r.forEach(function (v, ci) {
         var ref = finColName(ci) + (ri + 1);
         if (typeof v === 'number') x += '<c r="' + ref + '"><v>' + v + '</v></c>';
-        else x += '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + finXml(v) + '</t></is></c>';
+        else x += '<c r="' + ref + '"'+(lay ? ' s="'+(ri===0?'1':'2')+'"' : '')+' t="inlineStr"><is><t xml:space="preserve">' + finXml(v) + '</t></is></c>';
       });
       x += '</row>';
     });
-    files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', text: x + '</sheetData></worksheet>' });
+    files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', text: x + '</sheetData>' + (lay && lay.table ? '<autoFilter ref="A1:' + finColName(nc-1) + s.rows.length + '"/>' : '') + (lay ? '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' : '') + '</worksheet>' });
   });
   return finZip(files);
 }
