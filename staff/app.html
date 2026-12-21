@@ -3070,6 +3070,7 @@ function renderOps(mode) {
     }
     load(); return box;
   }
+  function raM(label, val, sub) { return h('div', { class: 'ra-m' }, h('span', null, label), h('b', null, val), sub ? h('small', null, sub) : null); }
   function arcAdminBox() {
     var box = h('div', { class: 'ra-arcadm', 'data-testid': 'arc-admin' }), body = h('div'), msgEl = h('div', { class: 'ra-note' }), confirmN = 0;
     box.appendChild(h('h4', null, '🗄️ ' + P('الأرشفة (للمدير)', 'Archive (admin)'))); box.appendChild(body); box.appendChild(msgEl);
