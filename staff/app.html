@@ -3964,7 +3964,7 @@ function renderAdmin() {
         h('button', { type: 'button', class: 'fp-btn', onclick: function () { delPhone = ''; draw(); } }, 'إلغاء')));
       else card.appendChild(h('div', { class: 'fp-actions' },
         h('button', { type: 'button', class: 'fp-btn', onclick: function () { editPhone = u.phone; editPin = ''; draw(); } }, 'تغيير الرمز'),
-        (u.email || u.pending) && u.role !== 'admin' ? h('button', { type: 'button', class: 'fp-btn', onclick: function () { say('جاري إرسال الدعوة...', 'busy'); call('user_invite', { phone: u.phone }).then(function (r) { if (r.ok && r.invite_link) { showLink(r.invite_link, 'تعذر إرسال الدعوة بالبريد. انسخ الرابط وأرسله للموظف (صالح 48 ساعة):'); return; } say(r.ok ? 'تم إرسال الدعوة إلى ' + u.email : 'تعذر إرسال الدعوة: ' + (r.error === 'network' ? netMsg(r) : r.error), r.ok); }); } }, u.pending ? 'إرسال رابط تعيين الرمز' : 'إعادة إرسال الدعوة') : null,
+        null,
         h('button', { type: 'button', class: 'fp-btn', disabled: u.phone === session.user.phone, onclick: function () { call('user_set_active', { phone: u.phone, active: !u.active }).then(function (r) { say(r.ok ? (u.active ? 'تم تعطيل ' + u.name : 'تم تفعيل ' + u.name) : 'تعذر التنفيذ: ' + (r.error === 'network' ? netMsg(r) : r.error), r.ok); load(); }); } }, u.active ? 'تعطيل' : 'تفعيل'),
         h('button', { type: 'button', class: 'fp-btn fp-danger', disabled: u.phone === session.user.phone, onclick: function () { delPhone = u.phone; clear(foot); draw(); } }, 'حذف')));
       if (u.role === 'rep') card.appendChild(cityBoxes(cityList(u), function (c) { var l = cityList(u); var i = l.indexOf(c); if (i >= 0) l.splice(i, 1); else l.push(c); upsert(u, { city: l.join('،') }, 'تم حفظ المدن').then(load); }));
@@ -3978,21 +3978,19 @@ function renderAdmin() {
     var em = h('input', { id: 'ad-email', class: 'fp-input', type: 'email', dir: 'ltr', style: 'text-align:right', placeholder: 'name@example.com', value: f.email, oninput: function (e) { f.email = e.target.value; } });
     body.appendChild(h('div', { class: 'fp-card fp-add' }, h('b', null, 'إضافة مستخدم'),
       h('label', { class: 'fp-label', for: 'ad-name' }, 'الاسم'), nm, h('label', { class: 'fp-label', for: 'ad-phone' }, 'رقم الجوال'), ph,
-      h('label', { class: 'fp-label', for: 'ad-role' }, 'الدور'), rl, h('small', { class: 'fp-hint' }, 'يبقى الحساب "بانتظار تعيين الرمز" وغير نشط حتى يعيّن الموظف رمزه بنفسه من رابط الدعوة.'),
-      f.role !== 'admin' ? [h('label', { class: 'fp-label', for: 'ad-email' }, 'البريد الإلكتروني (اختياري، لإرسال دعوة تعيين الرمز)'), em] : null,
+      h('label', { class: 'fp-label', for: 'ad-role' }, 'الدور'), rl, h('small', { class: 'fp-hint' }, 'أنت اللي تحدد الرمز السري، والحساب يشتغل فورًا. الفني يدخل برقم جواله والرمز اللي تحطه.'),
+      h('label', { class: 'fp-label', for: 'ad-pin' }, 'الرمز السري (4 إلى 8 أرقام)'), pn,
       f.role === 'rep' ? [h('label', { class: 'fp-label' }, 'مدن فني التقدير'), cityBoxes(f.cs, function (c) { var i = f.cs.indexOf(c); if (i >= 0) f.cs.splice(i, 1); else f.cs.push(c); })] : null,
       h('button', { type: 'button', class: 'fp-confirm fp-addbtn', onclick: function () {
         if (!f.name.trim()) return say('أدخل اسم المستخدم');
         if (!/^05\d{8}$/.test(f.phone.trim())) return say('أدخل رقم جوال صحيح (05xxxxxxxx)');
         var pin0 = f.pin.trim(), emx = f.role !== 'admin' ? f.email.trim() : '';
         if (f.role === 'rep' && !f.cs.length) return say('اختر مدينة واحدة على الأقل لفني التقدير');
-        var em0 = f.role !== 'admin' ? f.email.trim() : '';
-        if (em0 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em0)) return say('البريد الإلكتروني غير صحيح');
-        var d0 = { name: f.name.trim(), phone: f.phone.trim(), role: f.role, city: f.role === 'rep' ? f.cs.join('،') : '' };
-        if (em0) d0.email = em0;
+        if (!/^\d{4,8}$/.test(pin0)) return say('الرمز السري من 4 إلى 8 أرقام');
+        var d0 = { name: f.name.trim(), phone: f.phone.trim(), role: f.role, pin: pin0, city: f.role === 'rep' ? f.cs.join('،') : '' };
         call('user_upsert', d0).then(function (r) {
           if (!r.ok) return say('تعذرت الإضافة: ' + (r.error === 'network' ? netMsg(r) : r.error));
-          if (r.invite_link) showLink(r.invite_link, 'تمت إضافة ' + f.name.trim() + ' (غير نشط حتى يعيّن رمزه). انسخ رابط تعيين الرمز وأرسله له (صالح 48 ساعة):'); else say((r.created ? 'تمت إضافة ' + f.name.trim() + ' (غير نشط حتى يعيّن رمزه)' : 'تم تحديث ' + f.name.trim()) + (r.invite_sent ? ' وتم إرسال دعوة بالبريد' : ''), true); f = { name: '', phone: '', role: 'rep', pin: '', email: '', cs: [] }; load();
+          say((r.created ? 'تمت إضافة ' + f.name.trim() + ' — الحساب نشط، يدخل برقم جواله والرمز اللي حطيته' : 'تم تحديث ' + f.name.trim()), true); f = { name: '', phone: '', role: 'rep', pin: '', email: '', cs: [] }; load();
         }); } }, 'إضافة المستخدم')));
     if (session.user.role === 'admin') {
       body.appendChild(h('div', { class: 'fp-card', style: 'border-color:#c62828' }, h('b', null, 'منطقة الخطر'),
@@ -5551,7 +5549,7 @@ var EN_PAIRS = [['الأرشيف','Archive'],['حسابي','My account'],['با�
 ['محاولات كثيرة، حاول بعد 10 دقائق','Too many attempts, try again in 10 minutes'],['محاولات كثيرة، حاول بعد قليل','Too many attempts, try again shortly'],
 ['تعذر الاتصال بالخادم، حاول مرة أخرى. التفاصيل: ','Could not reach the server, try again. Details: '],
 ['أدخل رقم جوال صحيح (05xxxxxxxx)','Enter a valid mobile number (05xxxxxxxx)'],['الرمز السري من 4 إلى 8 أرقام','The PIN must be 4 to 8 digits'],
-['الرمز السري الجديد (4 إلى 8 أرقام)','New PIN (4 to 8 digits)'],['الرمز السري (4 إلى 8 أرقام، اتركه فارغاً لإرسال دعوة بالبريد)','PIN (4 to 8 digits, leave empty to send an email invite)'],
+['الرمز السري الجديد (4 إلى 8 أرقام)','New PIN (4 to 8 digits)'],['الرمز السري (4 إلى 8 أرقام)','PIN (4 to 8 digits)'],
 ['الرمز السري (PIN)','PIN'],['أدخل الرمز السري، أو أدخل بريداً إلكترونياً لإرسال دعوة تعيين الرمز','Enter a PIN, or an email to send a PIN invite'],['أدخل الرمز السري','Enter the PIN'],['أدخل اسم المستخدم','Enter the user name'],
 ['البريد الإلكتروني (اختياري، لإرسال دعوة تعيين الرمز)','Email (optional, to send a PIN invite)'],['البريد الإلكتروني غير صحيح','Invalid email'],
 ['اختر مدينة واحدة على الأقل لفني التقدير','Choose at least one city for the technician'],['اختر فني التقدير أو اكتب رقم جواله','Choose the technician or type his number'],
