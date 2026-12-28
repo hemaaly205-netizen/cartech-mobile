@@ -85,8 +85,6 @@
   var EXEC = 'https://cartech-booking-karzoun.pages.dev/';
   var q = location.search || '';
   q = q.replace(/([?&])demo=(android|ios)&?/, '$1').replace(/[?&]$/, '');
-  if (!/[?&](page|tab)=/.test(q)) q = (q && q !== '?' ? q + '&' : '?') + 'page=app&tab=customer';
-  if (q === '?') q = '?page=app&tab=customer';
   var REQ_TAB = (q.match(/[?&]tab=(customer|rep|ops|admin|setpin|home)/) || [null, 'customer'])[1];
   var REDIR = REQ_TAB !== 'customer';
   if (REDIR) { try { location.replace('../staff/' + (location.search || '')); } catch (e) {} }
@@ -226,7 +224,6 @@
     diag.found = where; diagShow();
     var target = EXEC + q;
     if (saved && saved.cust) {
-      try { target += '&ws=' + btoa(unescape(encodeURIComponent(JSON.stringify({ cust: saved.cust })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) {}
       saveAll(JSON.stringify(saved));
     }
     fr.src = target;
