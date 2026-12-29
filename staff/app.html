@@ -3141,7 +3141,7 @@ function renderOps(mode) {
     else anaEl.appendChild(h('div',{class:'perf-list'},d.reps.map(perfTech)));
     var notes=[P('تم التقدير: ما أغلقه الفني بنفسه. قيد التنفيذ: حالة الطلب الحالية، ولا تتغيّر بفلتر التاريخ.','Assessed: closed by the technician. In progress: the current order status, not date-filtered.')];
     if(t.ops)notes.push(P('إغلاق من العمليات خارج إنجاز الفنيين: ','Operations closures not credited to technicians: ')+t.ops);
-    if(t.unknown)notes.push(P('إغلاقات لم يُوثّق من أغلقها: ','Closures without verified actor: ')+t.unknown);
+    if(t.unknown)notes.push(P('إغلاقات بدون فني مسند: ','Closures with no technician assigned: ')+t.unknown);
     if(t.unassigned)notes.push(P('طلبات قيد التنفيذ لا يمكن نسبتها لفني موثّق: ','In-progress orders without a verified assignee: ')+t.unassigned);
     anaEl.appendChild(h('p',{class:'perf-note'},notes.join(' · ')));
     if(can('tracklog')){var log=h('details',{class:'perf-details perf-visit'},h('summary',null,P('سجل دخول وخروج الفنيين من الأحياء','Technician district visit log')));log.addEventListener('toggle',function(){if(log.open&&log.children.length===1)log.appendChild(visitLogBox());});anaEl.appendChild(log);}
