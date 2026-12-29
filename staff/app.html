@@ -3113,13 +3113,13 @@ function renderOps(mode) {
       else ana.data=res;drawAna();
     });
   }
-  function perfPair(r){var z=function(x){return String(x==null?0:x);};return h('dl',{class:'perf-pair'},
+  function perfPair(r){var z=function(x){return String(x==null?0:x);};var dl=h('dl',{class:'perf-pair'},
     h('div',{class:'perf-done'},h('dt',null,P('تم التقدير','Assessed')),h('dd',{'data-testid':'perf-done'},String(r.done))),
     h('div',{class:'perf-open'},h('dt',null,P('قيد التنفيذ الآن','In progress now')),h('dd',{'data-testid':'perf-inprogress'},String(r.inprogress))),
     h('div',{class:'perf-open'},h('dt',null,P('الخدمة العادية','Regular')),h('dd',{'data-testid':'perf-regular'},z(r.regular))),
     h('div',{class:'perf-done'},h('dt',null,P('خدمة التميز','Premium')),h('dd',{'data-testid':'perf-premium'},z(r.premium))),
     h('div',{class:'perf-done'},h('dt',null,P('ملغي','Cancelled')),h('dd',{'data-testid':'perf-canceled'},z(r.canceled))),
-    h('div',{class:'perf-open'},h('dt',null,P('ضرر','Damage')),h('dd',{'data-testid':'perf-damage'},z(r.damage))));}
+    h('div',{class:'perf-open'},h('dt',null,P('ضرر','Damage')),h('dd',{'data-testid':'perf-damage'},z(r.damage))));var note=h('p',{class:'perf-note','data-testid':'perf-split'});note.hidden=true;function split(kind){var a=Number(r.done_regular||0),b=Number(r.done_premium||0),c=Number(r.done_other||0);var x=Number(r.regular||0),y=Number(r.premium||0),w=Number(r.ip_other||0);note.textContent=(kind==='done'?P('من المقدرين: '+a+' عادية · '+b+' تميز · '+c+' أخرى','Of assessed: '+a+' regular · '+b+' premium · '+c+' other'):P('الجاري الآن: '+x+' عادية · '+y+' تميز · '+w+' أخرى','In progress now: '+x+' regular · '+y+' premium · '+w+' other'));note.hidden=false;}[0,1].forEach(function(i){var t=dl.children[i];if(!t)return;t.setAttribute('role','button');t.setAttribute('tabindex','0');t.style.cursor='pointer';t.onclick=function(){split(i===0?'done':'ip');};t.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();split(i===0?'done':'ip');}};});return h('div',{class:'perf-pairwrap'},dl,note);}
   function perfTech(r,i) {
     var b=h('article',{class:'perf-tech','data-testid':'perf-tech-'+i},h('h4',null,r.name),perfPair(r));
     if(!r.done){b.appendChild(h('small',{class:'perf-emptytext'},P('لا توجد تقديرات مسجّلة في الفترة.','No assessments in this period.')));return b;}
