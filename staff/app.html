@@ -3110,7 +3110,7 @@ function renderOps(mode) {
     call('rep_analytics',{from:r[0],to:r[1],perf_version:3}).then(function(res){
       if(seq!==ana.seq)return;ana.busy=false;
       if(!res.ok||res.version!==3){if(res.error==='unauthorized'){session=null;return render();}ana.err=res.error==='forbidden'?P('التحليل غير متاح لهذا الحساب.','This report is not available to this account.'):P('تعذر تحميل التحليل. جرّب التحديث.','Could not load the report. Try refreshing.');}
-      else ana.data=res;drawAna();
+      else{ana.data=res;drawAna();drawStats();}
     });
   }
   function perfPair(r){var z=function(x){return String(x==null?0:x);};var dl=h('dl',{class:'perf-pair'},
@@ -3156,7 +3156,7 @@ function renderOps(mode) {
   }
   function drawStats() {
     var p = all.filter(inPeriod), n = function (f) { return p.filter(f).length; };
-    var tiles = [['إجمالي الطلبات', p.length], ['الخدمة العادية', n(function (o) { return o.service === services[0].name; })], ['الخدمة المميزة', n(function (o) { return o.service === services[1].name; })], ['تم التقدير', (mode === 'analysis' && ana.data && ana.data.totals) ? ana.data.totals.done : n(function (o) { return o.status === 'done'; })], ['طلبات مفتوحة', n(function (o) { return o.status !== 'done' && o.status !== 'canceled'; })], ['ملغي', n(function (o) { return o.status === 'canceled'; })], ['ضرر', n(function (o) { return o.status === 'damage'; })]];
+    var tiles = [['إجمالي الطلبات', p.length], ['الخدمة العادية', n(function (o) { return o.service === services[0].name; })], ['الخدمة المميزة', n(function (o) { return o.service === services[1].name; })], ['تم التقدير', n(function (o) { return o.status === 'done'; })], ['طلبات مفتوحة', n(function (o) { return o.status !== 'done' && o.status !== 'canceled'; })], ['ملغي', n(function (o) { return o.status === 'canceled'; })], ['ضرر', n(function (o) { return o.status === 'damage'; })]];
     if (ctrRows) { var ctd = ctrToday(), cwk = ctrAddDays(ctd, -((new Date(ctd + 'T12:00:00Z').getUTCDay() + 1) % 7)); var cin = function (d) { d = ctrDate(d); return period === 'all' ? true : period === 'today' ? d === ctd : (d >= cwk && d <= ctrAddDays(cwk, 6)); }; tiles.push(['مواعيد المركز', ctrRows.filter(function (r) { return cin(r.date); }).length], ['حجوزات مركز جديدة', ctrRows.filter(function (r) { return cin(r.created_at); }).length]); }
     clear(statsEl);
     statsEl.appendChild(h('div', { class: 'fp-periods', role: 'group', 'aria-label': 'الفترة' }, [['today', 'اليوم'], ['week', 'هذا الأسبوع'], ['all', 'الكل']].map(function (x) { return h('button', { type: 'button', class: 'fp-chip' + (period === x[0] ? ' is-on' : ''), 'aria-pressed': String(period === x[0]), onclick: function () { period = x[0]; drawStats(); } }, h('span', null, x[1])); })));
