@@ -1,5 +1,5 @@
 /* CarTech Staff PWA - app shell cache */
-var CACHE = 'ctc-staff-v23';
+var CACHE = 'ctc-staff-v24';
 var SHELL = [
   './',
   './index.html',
@@ -24,18 +24,15 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (e.request.method === 'GET' && url.searchParams.get('paneljs') === '1') { e.respondWith(caches.open(CACHE).then(function (c) { return c.match(url.searchParams.get('staffQueueGuard') === '1' ? 'paneljs-staff-guard-v1' : 'paneljs').then(function (m) { var net = fetch(e.request).then(function (r) { if (r) c.put(url.searchParams.get('staffQueueGuard') === '1' ? 'paneljs-staff-guard-v1' : 'paneljs', r.clone()); return r; }).catch(function () { return m; }); if (m) { e.waitUntil(net.catch(function () {})); return m; } return net; }); })); return; } if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (e.request.mode === 'navigate') {
-    // Cache first for an instant shell; refresh in the background for the next open.
-    // Key by pathname so ?page=app&tab=..&ws=.. never misses and never stores the session token.
+    // Network first so a published screen update shows on the next open; fall back to cache offline.
     var key = url.pathname;
     e.respondWith(
       caches.open(CACHE).then(function (c) {
-        return c.match(key).then(function (m) {
-          var net = fetch(e.request).then(function (r) {
-            if (r && r.ok) c.put(key, r.clone());
-            return r;
-          }).catch(function () { return m || c.match('./index.html'); });
-          if (m) { e.waitUntil(net.catch(function () {})); return m; }
-          return net;
+        return fetch(e.request).then(function (r) {
+          if (r && r.ok) c.put(key, r.clone());
+          return r;
+        }).catch(function () {
+          return c.match(key).then(function (m) { return m || c.match('./index.html'); });
         });
       })
     );
