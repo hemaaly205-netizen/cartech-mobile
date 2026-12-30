@@ -2243,11 +2243,10 @@ function drow(icon, label, val, cls) { return h('div', { class: 'fp-dr' + (cls ?
 function chip(icon, txt, cls) { return h('span', { class: 'fp-tag ' + cls }, ico(icon, 14), h('span', null, txt)); }
 var LIAB_FEE_ONLY = { 25: '43.13', 50: '86.25', 75: '129.38', 100: '172.50' };
 function liabPct(v) { var t = String(v == null ? '' : v).trim(); if (!t) return null; var n = parseFloat(t.replace('%', '')); if (isNaN(n)) return null; if (t.indexOf('%') < 0 && n <= 1) n = n * 100; return Math.round(n); }
-function ctcVehYear_(d) { var y = Number(new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 4)); return String(y + d); }
 function vehChips(o) {
   var c = [], pct = liabPct(o.liability), yr = String(o.year || '');
-  if (/فأقل/.test(yr)) c.push(chip('warn', P('تجاوز عمر المركبة 10 سنوات', 'Vehicle over 10 years old'), 'chip-a'));
-  else if (yr) c.push(chip('car', P(yr, yr), 'chip-n'));
+  if (/2015/.test(yr)) c.push(chip('warn', P('تجاوز عمر المركبة 10 سنوات', 'Vehicle over 10 years old'), 'chip-a'));
+  else if (/2016/.test(yr)) c.push(chip('car', P('موديل 2016 فأكثر', 'Model 2016+'), 'chip-n'));
   if (pct !== null) {
     c.push(chip('pct', P('المسؤولية ', 'Liability ') + pct + '%', 'chip-g'));
     if (pct === 0) c.push(chip('money', P('بدون رسوم', 'No fee'), 'chip-r'));
@@ -5400,8 +5399,8 @@ function renderCustomer() {
         h('option', { value: 'ثقيلة (+3,500 كجم)' }, 'ثقيلة (+3,500 كجم)')),
       h('select', { id: 'fp-year', class: 'fp-input fp-vsel' + (st.year ? ' is-set' : ''), 'aria-label': 'سنة الصنع', value: st.year, onchange: function (e) { st.year = e.target.value; e.target.classList.toggle('is-set', !!e.target.value); vNotes(); updBtn(); } },
         h('option', { value: '' }, 'سنة الصنع'),
-        h('option', { value: 'موديل ' + ctcVehYear_(-11) + ' فأقل' }, 'موديل ' + ctcVehYear_(-11) + ' فأقل'),
-        h('option', { value: 'موديل ' + ctcVehYear_(-10) + ' فأكثر' }, 'موديل ' + ctcVehYear_(-10) + ' فأكثر')),
+        h('option', { value: 'موديل 2015 فأقل' }, 'موديل 2015 فأقل'),
+        h('option', { value: 'موديل 2016 فأكثر' }, 'موديل 2016 فأكثر')),
       (st.source === 'najm' ? h('select', { id: 'fp-liab', class: 'fp-input fp-vsel' + (st.liability ? ' is-set' : ''), 'aria-label': 'اختيار نسبة المسؤولية', value: st.liability, onchange: function (e) { st.liability = e.target.value; e.target.classList.toggle('is-set', !!e.target.value); vNotes(); updBtn(); } },
         h('option', { value: '' }, 'اختيار نسبة المسؤولية'),
         ['0%', '25%', '50%', '75%', '100%'].map(function (x) { return h('option', { value: x }, x); })) : null)));
