@@ -1516,7 +1516,7 @@ function call(action, data) {
   var payload = Object.assign({ action: action, token: (session && session.token) || '' }, data || {});
   if (['rep_daily_stats', 'list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_loc_me', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
   return new Promise(function (res0) {
-    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); __ordCache.visitLiveAt = Date.now(); } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } res0(r); };
+    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); __ordCache.visitLiveAt = Date.now(); try { window.__PH_URLS = {}; r.orders.forEach(function (o) { if (o && o.photo_urls) window.__PH_URLS[o.order_id] = o.photo_urls; }); } catch (e0) {} } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } res0(r); };
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(function (r) { res(r || { ok: false, error: 'empty' }); })
         .withFailureHandler(function (e) { res({ ok: false, error: 'network', detail: String((e && e.message) || e) }); })
@@ -1565,6 +1565,8 @@ function openDamage(orderId) {
     note.textContent = list.length ? '' : 'لا توجد صور ضرر لهذا الطلب';
   }
   if (__dmgCache[orderId]) { paint(__dmgCache[orderId]); return; }
+  var __u0 = (window.__PH_URLS || {})[orderId];
+  if (__u0) { var __l0 = ['dmg1', 'dmg2', 'dmg3'].map(function (k) { return __u0[k]; }).filter(Boolean).map(function (x) { return { data: x }; }); if (__l0.length) { __dmgCache[orderId] = __l0; paint(__l0); return; } }
   var __painted = false;
   call('photo_urls', { order_id: orderId }).then(function (u) {
     if (__painted || !u || !u.ok || !u.urls) return;
