@@ -1565,8 +1565,16 @@ function openDamage(orderId) {
     note.textContent = list.length ? '' : 'لا توجد صور ضرر لهذا الطلب';
   }
   if (__dmgCache[orderId]) { paint(__dmgCache[orderId]); return; }
+  var __painted = false;
+  call('photo_urls', { order_id: orderId }).then(function (u) {
+    if (__painted || !u || !u.ok || !u.urls) return;
+    var list = ['dmg1', 'dmg2', 'dmg3'].map(function (k) { return u.urls[k]; }).filter(Boolean).map(function (x) { return { data: x }; });
+    if (!list.length) return;
+    __painted = true; __dmgCache[orderId] = list; paint(list);
+  });
   call('get_photos', { order_id: orderId }).then(function (r) {
-    if (r && r.ok) { __dmgCache[orderId] = r.photos || []; paint(r.photos || []); }
+    if (__painted) return;
+    if (r && r.ok) { __painted = true; __dmgCache[orderId] = r.photos || []; paint(r.photos || []); }
     else note.textContent = 'تعذر تحميل الصور، حاول مرة أخرى';
   });
 }
