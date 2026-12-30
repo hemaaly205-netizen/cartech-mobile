@@ -1532,14 +1532,14 @@ function shrinkHi(url) {
   return new Promise(function (res) {
     var im = new Image();
     im.onload = function () {
-      var dim = 1800, q = 0.82, out = '';
+      var dim = 1700, q = 0.8, out = '';
       for (var k = 0; k < 8; k++) {
         var sc = Math.min(1, dim / Math.max(im.width, im.height));
         var c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc));
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
         out = c.toDataURL('image/jpeg', q);
-        if (out.length < 600000) break;
+        if (out.length < 300000) break;
         dim = Math.round(dim * 0.85); q = Math.max(0.5, q - 0.05);
       }
       res(out);
