@@ -3123,14 +3123,17 @@ function renderOps(mode) {
       else{ana.data=res;drawAna();drawStats();}
     });
   }
-  function perfPair(r){var z=function(x){return String(x==null?0:x);};var dl=h('dl',{class:'perf-pair'},
-    h('div',{class:'perf-done'},h('dt',null,P('تم التقدير','Assessed')),h('dd',{'data-testid':'perf-done'},String(r.done))),
-    h('div',{class:'perf-open'},h('dt',null,P('قيد التنفيذ الآن','In progress now')),h('dd',{'data-testid':'perf-inprogress'},String(r.inprogress))),
-    h('div',{class:'perf-open'},h('dt',null,P('الخدمة العادية','Regular')),h('dd',{'data-testid':'perf-regular'},z(r.regular))),
-    h('div',{class:'perf-done'},h('dt',null,P('خدمة التميز','Premium')),h('dd',{'data-testid':'perf-premium'},z(r.premium))),
-    h('div',{class:'perf-done'},h('dt',null,P('ملغي','Cancelled')),h('dd',{'data-testid':'perf-canceled'},z(r.canceled))),
-    h('div',{class:'perf-open'},h('dt',null,P('ضرر','Damage')),h('dd',{'data-testid':'perf-damage'},z(r.damage))));var note=h('p',{class:'perf-note','data-testid':'perf-split'});note.hidden=true;function split(kind){var a=Number(r.done_regular||0),b=Number(r.done_premium||0),c=Number(r.done_other||0);var x=Number(r.regular||0),y=Number(r.premium||0),w=Number(r.ip_other||0);note.textContent=(kind==='done'?P('من المقدرين: '+a+' عادية · '+b+' تميز · '+c+' أخرى','Of assessed: '+a+' regular · '+b+' premium · '+c+' other'):P('الجاري الآن: '+x+' عادية · '+y+' تميز · '+w+' أخرى','In progress now: '+x+' regular · '+y+' premium · '+w+' other'));note.hidden=false;}[0,1].forEach(function(i){var t=dl.children[i];if(!t)return;t.setAttribute('role','button');t.setAttribute('tabindex','0');t.style.cursor='pointer';t.onclick=function(){split(i===0?'done':'ip');};t.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();split(i===0?'done':'ip');}};});return h('div',{class:'perf-pairwrap'},dl,note);}
-  function perfTech(r,i) {
+  function perfPair(r){var z=function(x){return String(x==null?0:x);};
+    function splitText(a,b,c){var out=[];if(a)out.push(a+' '+P('\u0639\u0627\u062f\u064a\u0629','regular'));if(b)out.push(b+' '+P('\u062a\u0645\u064a\u0632','premium'));if(c)out.push(c+' '+P('\u0623\u062e\u0631\u0649','other'));return out.join(' \u00b7 ');}
+    function tile(cls,testid,label,val,sub){var sp=h('small',{class:'perf-sub'},sub||'');sp.hidden=!sub;sp.style.display=sub?'block':'none';sp.style.fontSize='12px';sp.style.opacity='.8';sp.style.marginTop='2px';var box=h('div',{class:cls+(sub?' perf-tap':'')},h('dt',null,label),h('dd',{'data-testid':testid},String(val)),sp);if(sub){box.setAttribute('role','button');box.setAttribute('tabindex','0');box.style.cursor='pointer';var tg=function(e){if(e&&e.type==='keydown'&&e.key!=='Enter'&&e.key!==' ')return;if(e&&e.preventDefault)e.preventDefault();sp.hidden=!sp.hidden;sp.style.display=sp.hidden?'none':'block';};box.onclick=tg;box.onkeydown=tg;}return box;}
+    var dr=Number(r.done_regular||0),dp=Number(r.done_premium||0),doo=Number(r.done_other||0);
+    var ir=Number(r.ip_regular!=null?r.ip_regular:(r.regular||0)),ipp=Number(r.ip_premium!=null?r.ip_premium:(r.premium||0)),io=Number(r.ip_other||0);
+    return h('div',{class:'perf-pairwrap'},h('dl',{class:'perf-pair'},
+      tile('perf-done','perf-done',P('\u062a\u0645 \u0627\u0644\u062a\u0642\u062f\u064a\u0631','Assessed'),r.done,splitText(dr,dp,doo)),
+      tile('perf-open','perf-inprogress',P('\u0642\u064a\u062f \u0627\u0644\u062a\u0646\u0641\u064a\u0630 \u0627\u0644\u0622\u0646','In progress now'),r.inprogress,splitText(ir,ipp,io)),
+      tile('perf-done','perf-canceled',P('\u0645\u0644\u063a\u064a','Cancelled'),z(r.canceled),''),
+      tile('perf-open','perf-damage',P('\u0636\u0631\u0631','Damage'),z(r.damage),'')));
+  }  function perfTech(r,i) {
     var b=h('article',{class:'perf-tech','data-testid':'perf-tech-'+i},h('h4',null,r.name),perfPair(r));
     if(!r.done){b.appendChild(h('small',{class:'perf-emptytext'},P('لا توجد تقديرات مسجّلة في الفترة.','No assessments in this period.')));return b;}
     var cursor=0, body=h('tbody'),more=h('button',{type:'button',class:'ra-chip perf-more',onclick:next},P('عرض المزيد','Show more'));
@@ -3166,7 +3169,8 @@ function renderOps(mode) {
   }
   function drawStats() {
     var p = all.filter(inPeriod), n = function (f) { return p.filter(f).length; };
-    var tiles = [['إجمالي الطلبات', p.length], ['الخدمة العادية', n(function (o) { return o.service === services[0].name; })], ['الخدمة المميزة', n(function (o) { return o.service === services[1].name; })], ['تم التقدير', (mode === 'analysis' && ana.data && ana.data.totals) ? ana.data.totals.done : n(function (o) { return o.status === 'done'; })], ['طلبات مفتوحة', n(function (o) { return o.status !== 'done' && o.status !== 'canceled'; })], ['ملغي', n(function (o) { return o.status === 'canceled'; })], ['ضرر', n(function (o) { return o.status === 'damage'; })]];
+var TT = (mode === 'analysis' && ana.data && ana.data.totals) ? ana.data.totals : null;
+    var tiles = TT ? [['إجمالي الطلبات', Number(TT.total || 0)], ['الخدمة العادية', Number(TT.regular || 0)], ['الخدمة المميزة', Number(TT.premium || 0)], ['تم التقدير', Number(TT.done || 0)], ['طلبات مفتوحة', Number(TT.open || 0)], ['ملغي', Number(TT.canceled || 0)], ['ضرر', Number(TT.damage || 0)]] : s = [['إجمالي الطلبات', p.length], ['الخدمة العادية', n(function (o) { return o.service === services[0].name; })], ['الخدمة المميزة', n(function (o) { return o.service === services[1].name; })], ['تم التقدير', (mode === 'analysis' && ana.data && ana.data.totals) ? ana.data.totals.done : n(function (o) { return o.status === 'done'; })], ['طلبات مفتوحة', n(function (o) { return o.status !== 'done' && o.status !== 'canceled'; })], ['ملغي', n(function (o) { return o.status === 'canceled'; })], ['ضرر', n(function (o) { return o.status === 'damage'; })]];
     if (ctrRows) { var ctd = ctrToday(), cwk = ctrAddDays(ctd, -((new Date(ctd + 'T12:00:00Z').getUTCDay() + 1) % 7)); var cin = function (d) { d = ctrDate(d); return period === 'all' ? true : period === 'today' ? d === ctd : (d >= cwk && d <= ctrAddDays(cwk, 6)); }; tiles.push(['مواعيد المركز', ctrRows.filter(function (r) { return cin(r.date); }).length], ['حجوزات مركز جديدة', ctrRows.filter(function (r) { return cin(r.created_at); }).length]); }
     clear(statsEl);
     statsEl.appendChild(h('div', { class: 'fp-periods', role: 'group', 'aria-label': 'الفترة' }, [['today', 'اليوم'], ['week', 'هذا الأسبوع'], ['all', 'الكل']].map(function (x) { return h('button', { type: 'button', class: 'fp-chip' + (period === x[0] ? ' is-on' : ''), 'aria-pressed': String(period === x[0]), onclick: function () { period = x[0]; drawStats(); } }, h('span', null, x[1])); })));
