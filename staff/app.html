@@ -2392,7 +2392,6 @@ function registrationOriginalCardSlot_(order, isRep) {
   const btn=document.createElement('button');btn.type='button';btn.className='fp-btn';btn.textContent='صورة الاستمارة';
   btn.setAttribute('aria-label','عرض صورة الاستمارة للطلب '+order.id);
   const note=document.createElement('span');note.setAttribute('role','status');note.style.cssText='display:block;font-size:12px';
-  try { var __pu = (window.__PH_URLS || {})[order.id] || {}; if (!__pu.reg && order.status !== 'canceled') { btn.textContent = 'صورة الاستمارة ⚠'; note.textContent = 'الصورة لم تُرفع'; note.style.color = '#b3261e'; note.style.fontWeight = '700'; } } catch (e) {}
   box.append(btn,note);
   btn.addEventListener('click',()=>{
     const owner=session;if(!owner?.token||btn.disabled)return;
