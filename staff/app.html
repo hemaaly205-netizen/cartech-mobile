@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><base target="_top">
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><base target="_top"><link rel="preconnect" href="https://script.google.com" crossorigin><link rel="dns-prefetch" href="https://script.googleusercontent.com">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1515,11 +1515,32 @@ function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 // ---------- server calls ----------
 var __ordCache = null;
 function ctcRepEtaOmitFromCache_(orders) { return orders.map(function(o){ if (!o.ctc_rep_visit_hint) return o; var copy=Object.assign({},o); delete copy.ctc_rep_visit_hint; return copy; }); }
+var __SLOWACT = { chat_poll: 1, chat_users: 1, avatar_get: 1, rep_daily_stats: 1, orders_ver: 1, presence_ping: 1 };
+var __DEFQ = [], __DEFON = false;
+var __STAFFTAB = !window.APP_TAB || ['rep', 'ops', 'admin'].indexOf(window.APP_TAB) >= 0;
+function __defFlush() {
+  if (__DEFON) return;
+  __DEFON = true;
+  var q = __DEFQ; __DEFQ = [];
+  q.forEach(function (f, i) { setTimeout(f, 200 + i * 250); });
+}
+setTimeout(__defFlush, 7000);
 function call(action, data) {
+  if (!(data && data.__now)) {
+    if (__STAFFTAB && !session && action !== 'login' && action !== 'session') {
+      var __d0 = Object.assign({}, data || {}, { __now: 1 });
+      return new Promise(function (__res) { __DEFQ.push(function () { __res(call(action, __d0)); }); });
+    }
+    if (__SLOWACT[action] && !__DEFON) {
+      var __d1 = Object.assign({}, data || {}, { __now: 1 });
+      return new Promise(function (__res) { __DEFQ.push(function () { __res(call(action, __d1)); }); });
+    }
+  }
   var payload = Object.assign({ action: action, token: (session && session.token) || '' }, data || {});
+  if (payload.__now) delete payload.__now;
   if (['rep_daily_stats', 'list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_loc_me', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
   return new Promise(function (res0) {
-    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); __ordCache.visitLiveAt = Date.now(); try { window.__PH_URLS = {}; r.orders.forEach(function (o) { if (o && o.photo_urls) window.__PH_URLS[o.order_id] = o.photo_urls; }); } catch (e0) {} } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } res0(r); };
+    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); __ordCache.visitLiveAt = Date.now(); try { window.__PH_URLS = {}; r.orders.forEach(function (o) { if (o && o.photo_urls) window.__PH_URLS[o.order_id] = o.photo_urls; }); } catch (e0) {} } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } try { if (action === 'list_orders' || action === 'login') __defFlush(); } catch (eF) {} res0(r); };
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(function (r) { res(r || { ok: false, error: 'empty' }); })
         .withFailureHandler(function (e) { res({ ok: false, error: 'network', detail: String((e && e.message) || e) }); })
@@ -2128,7 +2149,7 @@ function openProfile() {
   });
   document.body.appendChild(ov);
 }
-function opsVid() { function mk(c, extra) { var x = h('video', Object.assign({ class: c, src: OPS_VIDEO, autoplay: true, muted: true, loop: true, playsinline: true, preload: 'auto' }, extra || {})); x.muted = true; return x; } return h('div', { class: 'fp-opswrap' }, mk('fp-opsbg', { 'aria-hidden': 'true', tabindex: '-1' }), mk('fp-opsvid', { 'data-testid': 'ops-vid', 'aria-label': 'فيديو تعريفي' })); }
+function opsVid() { try { if (session && session.token) return h('div', { class: 'fp-opswrap' }); } catch (e0) {} function mk(c, extra) { var x = h('video', Object.assign({ class: c, src: OPS_VIDEO, autoplay: true, muted: true, loop: true, playsinline: true, preload: 'none' }, extra || {})); x.muted = true; return x; } return h('div', { class: 'fp-opswrap' }, mk('fp-opsbg', { 'aria-hidden': 'true', tabindex: '-1' }), mk('fp-opsvid', { 'data-testid': 'ops-vid', 'aria-label': 'فيديو تعريفي' })); }
 
 // ---------- unified staff login (single link) ----------
 function renderUnifiedLogin() {
