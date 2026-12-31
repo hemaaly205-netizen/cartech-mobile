@@ -2442,6 +2442,15 @@ function repRegistrationCardSlot_(order) {
   if (tab !== 'rep' || session?.user?.role !== 'rep') return null;
   return registrationOriginalCardSlot_(order, true);
 }
+function ctcPhPump_() {
+  if (window.__PHB === undefined) window.__PHB = 0;
+  var q = window.__PHQ || (window.__PHQ = []);
+  while (window.__PHB < 2 && q.length) {
+    var f = q.shift();
+    window.__PHB++;
+    setTimeout(function () { try { f(); } catch (e) {} setTimeout(function () { window.__PHB--; ctcPhPump_(); }, 1500); }, 250);
+  }
+}
 function registrationOriginalCardSlot_(order, isRep) {
   if (!/^CTC-[0-9]{6}-[0-9]{3,7}$/.test(order.id)) return null;
   const box=document.createElement('span');box.className='fp-reg-original-slot';box.dataset.slot='registration-original';
@@ -2449,13 +2458,20 @@ function registrationOriginalCardSlot_(order, isRep) {
   btn.setAttribute('aria-label','عرض صورة الاستمارة للطلب '+order.id);
   const note=document.createElement('span');note.setAttribute('role','status');note.style.cssText='display:block;font-size:12px';
   box.append(btn,note);
+  try { window.__PHC = window.__PHC || {}; } catch (ePC) {}
+  (window.__PHQ = window.__PHQ || []).push(function () { try { btn.click(); } catch (eQ) {} });
+  if (window.__PHQ.length > 6) window.__PHQ.length = 6;
+  ctcPhPump_();
   btn.addEventListener('click',()=>{
     const owner=session;if(!owner?.token||btn.disabled)return;
     btn.disabled=true;note.textContent='جاري تحميل صورة الاستمارة…';
     if(isRep&&(tab!=='rep'||owner.user?.role!=='rep')){btn.disabled=false;return;}
-    const request=isRep
+    const __cached = window.__PHC && window.__PHC[order.id];
+    const request=__cached
+      ? Promise.resolve({ok:true,order_id:order.id,state:'present',data:__cached})
+      : (isRep
       ? call('get_photo',{order_id:order.id,kind:'reg'}).then(r=>({ok:r?.ok,order_id:order.id,state:r?.ok?(r.data?'present':'missing'):'unavailable',data:r?.data}))
-      : ctcRegistrationCall_('card',{order_id:order.id});
+      : ctcRegistrationCall_('card',{order_id:order.id}));
     request.then(r=>{
       if(!box.isConnected||session!==owner||(isRep&&tab!=='rep'))return;
       const data=r?.data;
@@ -2468,6 +2484,7 @@ function registrationOriginalCardSlot_(order, isRep) {
           d.setAttribute('aria-label','صورة الاستمارة');full.alt='صورة الاستمارة';full.src=data;full.style.cssText='display:block;max-width:85vw;max-height:80vh;object-fit:contain';
           close.type='button';close.className='fp-btn';close.textContent='إغلاق';close.onclick=()=>d.close();d.append(full,close);d.addEventListener('close',()=>d.remove(),{once:true});document.body.appendChild(d);d.showModal();
         });
+        try { window.__PHC[order.id] = data; var __k = Object.keys(window.__PHC); if (__k.length > 12) { for (var __i = 0; __i < __k.length - 12; __i++) delete window.__PHC[__k[__i]]; } } catch (ePC2) {}
         btn.replaceWith(tile);note.textContent='';return;
       }
       note.textContent=r?.ok&&r.state==='missing'?'لا توجد استمارة محفوظة.':'تعذر عرض الاستمارة لهذا الطلب.';
