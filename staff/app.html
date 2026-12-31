@@ -3327,7 +3327,7 @@ var TT = (mode === 'analysis' && ana.data && ana.data.totals) ? ana.data.totals 
     if (!locBox.isConnected && locBox.__t) { clearInterval(locBox.__t); return; }
     call('rep_locs').then(function (r) { if (r && r.ok) drawLoc(r.reps || []); });
   }
-  if (mode === 'ops') { drawLoc([]); loadLoc(); locBox.__t = setInterval(loadLoc, 12000); } var repsSel = null, allReps = null;
+  if (mode === 'ops') { drawLoc([]); loadLoc(); locBox.__t = setInterval(loadLoc, 20000); } var repsSel = null, allReps = null;
   function bkSay(m, ok) { clear(bkMsg); if (m) bkMsg.appendChild(h('div', { class: ok ? 'fp-okmsg' : 'fp-error', role: ok ? 'status' : 'alert' }, m)); }
   function loadBk() {
     call('list_center').then(function (r) {
@@ -3829,11 +3829,14 @@ var TT = (mode === 'analysis' && ana.data && ana.data.totals) ? ana.data.totals 
     var ph = (pick[id] || '').trim();
     clear(msg);
     if (!ph) return msg.appendChild(h('div', { class: 'fp-error', role: 'alert' }, 'اختر فني التقدير أو اكتب رقم جواله'));
+    var __curPh = String(((all || []).filter(function (x) { return x.id === id; })[0] || {}).repPhone || '');
+    if (__curPh && __curPh === ph) return msg.appendChild(h('div', { class: 'fp-error', role: 'alert' }, 'هذا هو الفني المسند للطلب بالفعل — اختر فنيًا آخر'));
     var oo3 = (all || []).filter(function (x) { return x.id === id; })[0] || null, pr3 = oo3 ? [oo3.rep, oo3.repPhone] : null, rp3 = (allReps || []).filter(function (u) { return u.phone === ph; })[0];
     if (oo3 && rp3) { oo3.rep = rp3.name; oo3.repPhone = rp3.phone; draw(); }
     call('assign_order', { order_id: id, rep_phone: ph }).then(function (r) {
       if (!r.ok && oo3 && pr3) { oo3.rep = pr3[0]; oo3.repPhone = pr3[1]; draw(); }
       msg.appendChild(h('div', { class: r.ok ? 'fp-okmsg' : 'fp-error', role: 'status' }, r.ok ? 'تم إسناد الطلب إلى ' + r.assigned_rep_name : 'تعذر الإسناد: ' + (r.error === 'network' ? netMsg(r) : r.error)));
+      if (r.ok) { window.__ORD_FULL_AT = 0; window.__ORD_NOW = 0; }
       load();
     });
   }
