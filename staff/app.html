@@ -1545,7 +1545,7 @@ function call(action, data) {
       var __map = {}; for (var __i = 0; __i < __base.length; __i++) { __map[__base[__i].order_id] = __base[__i]; }
       for (var __j = 0; __j < r.orders.length; __j++) { __map[r.orders[__j].order_id] = r.orders[__j]; }
       var __arr = Object.keys(__map).map(function (id) { return __map[id]; });
-      __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(__arr) }; sset('ctc_oc', __ordCache); __ordCache.visitLiveAt = Date.now(); try { window.__PH_URLS = {}; r.orders.forEach(function (o) { if (o && o.photo_urls) window.__PH_URLS[o.order_id] = o.photo_urls; }); } catch (e0) {} } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } try { if (action === 'list_orders' || action === 'login') __defFlush(); } catch (eF) {} try { if (action === 'list_orders' || action === 'login') opsVidStart(); } catch (eV) {} res0(r); };
+      __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(__arr) }; sset('ctc_oc', __ordCache); __ordCache.visitLiveAt = Date.now(); try { window.__PH_URLS = {}; r.orders.forEach(function (o) { if (o && o.photo_urls) window.__PH_URLS[o.order_id] = o.photo_urls; }); } catch (e0) {} } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } try { if (action === 'list_orders' || action === 'login') __defFlush(); } catch (eF) {} res0(r); };
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(function (r) { res(r || { ok: false, error: 'empty' }); })
         .withFailureHandler(function (e) { res({ ok: false, error: 'network', detail: String((e && e.message) || e) }); })
@@ -2154,24 +2154,7 @@ function openProfile() {
   });
   document.body.appendChild(ov);
 }
-function opsVid() { function mk(c, extra) { var x = h('video', Object.assign({ class: c, muted: true, loop: true, playsinline: true, preload: 'none' }, extra || {})); x.muted = true; return x; } return h('div', { class: 'fp-opswrap' }, mk('fp-opsbg', { 'aria-hidden': 'true', tabindex: '-1' }), mk('fp-opsvid', { 'data-testid': 'ops-vid', 'aria-label': 'فيديو تعريفي' })); }
-function opsVidStart() {
-  try {
-    var wrap = document.querySelector('.fp-opswrap');
-    if (!wrap) return;
-    var vids = wrap.querySelectorAll('video');
-    function apply() {
-      for (var i = 0; i < vids.length; i++) {
-        var v = vids[i];
-        if (!v.getAttribute('src')) v.setAttribute('src', window.__OPSVID_URL || OPS_VIDEO);
-        try { v.load(); } catch (e1) {}
-        var pr = v.play && v.play(); if (pr && pr.catch) pr.catch(function () {});
-      }
-    }
-    if (window.__OPSVID_URL) { apply(); return; }
-    fetch(OPS_VIDEO).then(function (r) { return r.blob(); }).then(function (b) { try { window.__OPSVID_URL = URL.createObjectURL(b); } catch (e3) {} apply(); }).catch(function () { apply(); });
-  } catch (e2) {}
-}
+function opsVid() { function mk(c, extra) { var x = h('video', Object.assign({ class: c, src: OPS_VIDEO, autoplay: true, muted: true, loop: true, playsinline: true, preload: 'auto' }, extra || {})); x.muted = true; return x; } return h('div', { class: 'fp-opswrap' }, mk('fp-opsbg', { 'aria-hidden': 'true', tabindex: '-1' }), mk('fp-opsvid', { 'data-testid': 'ops-vid', 'aria-label': 'فيديو تعريفي' })); }
 
 // ---------- unified staff login (single link) ----------
 function renderUnifiedLogin() {
