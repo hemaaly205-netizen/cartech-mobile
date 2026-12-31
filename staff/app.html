@@ -2154,7 +2154,22 @@ function openProfile() {
   });
   document.body.appendChild(ov);
 }
-function opsVid() { function mk(c, extra) { var x = h('video', Object.assign({ class: c, src: OPS_VIDEO, autoplay: true, muted: true, loop: true, playsinline: true, preload: 'auto' }, extra || {})); x.muted = true; return x; } return h('div', { class: 'fp-opswrap' }, mk('fp-opsbg', { 'aria-hidden': 'true', tabindex: '-1' }), mk('fp-opsvid', { 'data-testid': 'ops-vid', 'aria-label': 'فيديو تعريفي' })); }
+function opsVid() { function mk(c, extra) { var x = h('video', Object.assign({ class: c, src: OPS_VIDEO, autoplay: true, muted: true, loop: true, playsinline: true, preload: 'auto' }, extra || {})); x.muted = true; return x; } try { setTimeout(opsVidNudge, 0); } catch (eNV) {} return h('div', { class: 'fp-opswrap' }, mk('fp-opsbg', { 'aria-hidden': 'true', tabindex: '-1' }), mk('fp-opsvid', { 'data-testid': 'ops-vid', 'aria-label': 'فيديو تعريفي' })); }
+
+function opsVidNudge() {
+  try {
+    var go = function () {
+      var vs = document.querySelectorAll('.fp-opswrap video');
+      for (var i = 0; i < vs.length; i++) { try { if (vs[i].paused) { var pr = vs[i].play(); if (pr && pr.catch) pr.catch(function () {}); } } catch (e1) {} }
+    };
+    go();
+    if (window.__opsVidNudge) return; window.__opsVidNudge = 1;
+    var evs = ['touchstart', 'touchend', 'pointerdown', 'click', 'scroll', 'keydown'];
+    for (var j = 0; j < evs.length; j++) { try { document.addEventListener(evs[j], go, { passive: true }); } catch (e2) { document.addEventListener(evs[j], go); } }
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) go(); });
+    try { var io = new IntersectionObserver(function (es) { for (var k = 0; k < es.length; k++) { if (es[k].isIntersecting) go(); } }, { threshold: 0.1 }); var w = document.querySelector('.fp-opswrap'); if (w) io.observe(w); } catch (e3) {}
+  } catch (e4) {}
+}
 
 // ---------- unified staff login (single link) ----------
 function renderUnifiedLogin() {
