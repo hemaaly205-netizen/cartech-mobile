@@ -2983,10 +2983,13 @@ function renderOps(mode) {
     if (!can('orders')) return;
     call('queue_failed').then(function (r) {
       clear(qfailEl);
-      if (!r || !r.ok || !r.count) return;
+      if (!r || !r.ok) return;
+      var __cut = Date.now() - 48 * 3600000;
+      var __rec = (r.rows || []).filter(function (x) { var t = Date.parse(String(x.created_at)); return isFinite(t) && t >= __cut; });
+      if (!__rec.length) return;
       qfailEl.appendChild(h('div', { class: 'fp-error', role: 'alert', style: 'margin:8px 0' },
-        P('رسائل لم تُرسل للعميل: ', 'Messages not sent to the customer: ') + r.count + (r.kz_last ? ' — ' + r.kz_last : ''),
-        h('div', { style: 'margin-top:6px;font-size:12px;font-weight:400' }, (r.rows || []).slice(0, 8).map(function (x) {
+        P('رسائل لم تُرسل للعميل (آخر 48 ساعة): ', 'Messages not sent to the customer (last 48h): ') + __rec.length,
+        h('div', { style: 'margin-top:6px;font-size:12px;font-weight:400' }, __rec.slice(0, 8).map(function (x) {
           return h('div', null, x.order_id + ' · ' + String(x.created_at).slice(0, 16).replace('T', ' ') + ' · ' + P('محاولات ', 'tries ') + x.tries);
         }))));
     });
