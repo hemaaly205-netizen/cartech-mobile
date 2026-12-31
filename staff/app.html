@@ -2487,8 +2487,9 @@ function registrationOriginalCardSlot_(order, isRep) {
         try { window.__PHC[order.id] = data; var __k = Object.keys(window.__PHC); if (__k.length > 12) { for (var __i = 0; __i < __k.length - 12; __i++) delete window.__PHC[__k[__i]]; } } catch (ePC2) {}
         btn.replaceWith(tile);note.textContent='';return;
       }
-      note.textContent=r?.ok&&r.state==='missing'?'لا توجد استمارة محفوظة.':'تعذر عرض الاستمارة لهذا الطلب.';
-      btn.disabled=r?.ok&&r.state==='missing';
+      if(r?.ok&&r.state==='missing'){box.style.display='none';return;}
+      note.textContent='تعذر عرض الاستمارة لهذا الطلب.';
+      btn.disabled=false;
     }).catch(()=>{if(box.isConnected&&session===owner){btn.disabled=false;note.textContent='تعذر قراءة الصورة. أعد المحاولة عند الحاجة.';}});
   });
   return box;
