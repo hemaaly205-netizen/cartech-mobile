@@ -2978,6 +2978,19 @@ function renderOps(mode) {
   var filter = 'all', reps = null, repsErr = '', all = [], pick = {}, period = mode === 'analysis' ? 'today' : 'all';
   var statsEl = h('div', { class: 'fp-stats' });
   var anaEl = h('div', { class: 'ra-wrap' });
+  var qfailEl = h('div', { class: 'fp-qfail' });
+  function loadQFail() {
+    if (!can('orders')) return;
+    call('queue_failed').then(function (r) {
+      clear(qfailEl);
+      if (!r || !r.ok || !r.count) return;
+      qfailEl.appendChild(h('div', { class: 'fp-error', role: 'alert', style: 'margin:8px 0' },
+        P('رسائل لم تُرسل للعميل: ', 'Messages not sent to the customer: ') + r.count + (r.kz_last ? ' — ' + r.kz_last : ''),
+        h('div', { style: 'margin-top:6px;font-size:12px;font-weight:400' }, (r.rows || []).slice(0, 8).map(function (x) {
+          return h('div', null, x.order_id + ' · ' + String(x.created_at).slice(0, 16).replace('T', ' ') + ' · ' + P('محاولات ', 'tries ') + x.tries);
+        }))));
+    });
+  }
   // ---- technician district visit log (analysis, tracklog permission only) ----
   var vlBox = null, vlSt = {day: '', uid: '', rows: null, techs: [], totals: [], err: '', busy: false};
   function vlTime(s) { return s ? String(s).slice(11, 16) : ''; }
@@ -3846,7 +3859,7 @@ var TT = (mode === 'analysis' && ana.data && ana.data.totals) ? ana.data.totals 
   if (mode === 'archive') { arcBox.open = true; shell([logos('fp-toplogos', function () { if (tab === 'admin') adminView = 'ops'; else opsView = 'ops'; render(); }), bar('الأرشيف', sectDrawer('archive')), userbar(null), h('div', { class: 'fp-body fp-orders' }, arcAdminBox(), arcBox, bkBox)]); return; }
   var ntf = notifier(function (o) { return o.status === 'new'; }, function (o) { setView('orders'); filter = 'new'; draw(); if (!scrollToOrder(o.id)) { pendingScroll = o.id; load(); } }, function (n) { return n === 1 ? 'وصل طلب جديد' : 'وصل ' + n + ' طلبات جديدة'; });
   [arcBox, bkBox, alertEl, dateBar, chipsEl, cnt, errEl, list].forEach(function (x) { ordersWrap.appendChild(x); }); setView(mode === 'analysis' ? 'analysis' : mode === 'reps' ? 'reps' : can('orders') ? 'orders' : 'bookings');
-  shell([logos('fp-toplogos', mode !== 'ops' ? function () { if (tab === 'admin') adminView = 'ops'; else opsView = 'ops'; render(); } : null), bar(mode === 'analysis' ? 'التحليل اليومي' : mode === 'reps' ? 'فنيو التقدير' : 'إدارة العمليات', sectDrawer(mode)), userbar(load, ntf.el), mode === 'ops' ? locBox : null, mode === 'ops' ? opsVid() : null, mode === 'ops' ? seg : null, h('div', { class: 'fp-body fp-orders' }, statsEl, anaEl, ordersWrap, bkWrap, repsWrap), msg]);
+  shell([logos('fp-toplogos', mode !== 'ops' ? function () { if (tab === 'admin') adminView = 'ops'; else opsView = 'ops'; render(); } : null), bar(mode === 'analysis' ? 'التحليل اليومي' : mode === 'reps' ? 'فنيو التقدير' : 'إدارة العمليات', sectDrawer(mode)), userbar(load, ntf.el), mode === 'ops' ? locBox : null, mode === 'ops' ? opsVid() : null, mode === 'ops' ? seg : null, h('div', { class: 'fp-body fp-orders' }, qfailEl, statsEl, anaEl, ordersWrap, bkWrap, repsWrap), msg]);
   function loadReps() {
     call('list_users').then(function (r) {
       if (r.ok) { allReps = (r.users || []).filter(function (u) { return u.role === 'rep'; }); reps = allReps.filter(function (u) { return u.active === true || String(u.active).toLowerCase() === 'true'; }); repsErr = ''; }
@@ -3857,6 +3870,7 @@ var TT = (mode === 'analysis' && ana.data && ana.data.totals) ? ana.data.totals 
   }
   loadReps();
   load();
+  loadQFail();
   startPoll(function () {
     call('list_orders', __deltaArg()).then(function (r) {
       if (!r.ok) { if (r.error === 'unauthorized') { session = null; return render(); } return; }
