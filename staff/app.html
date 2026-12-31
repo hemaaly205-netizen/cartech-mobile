@@ -5470,7 +5470,7 @@ function renderCustomer() {
       clear(vnBox);
     var LIAB_FEES = { '0%': 'بدون رسوم التقدير في حال وجود تأمين لدى الطرف الآخر', '25%': 'رسوم التقدير 43.13 ريال في حال وجود تأمين لدى الطرف الآخر', '50%': 'رسوم التقدير 86.25 ريال في حال وجود تأمين لدى الطرف الآخر', '75%': 'رسوم التقدير 129.38 ريال في حال وجود تأمين لدى الطرف الآخر', '100%': 'رسوم التقدير 172.50 ريال' };
     if (st.source === 'traffic' || st.source === 'police') vnBox.appendChild(h('small', { class: 'fp-note' }, 'رسوم التقدير 172.50 ريال حسب مباشر الحادث (' + srcText[st.source] + ')'));
-    if (st.year === 'موديل 2015 فأقل') vnBox.appendChild(h('small', { class: 'fp-note' }, 'قد تُحال المركبة للتثمين برسوم 57.50 ريال مستردة من التأمين'));
+    if (st.year === ('موديل ' + ctcVehYear_(-11) + ' فأقل')) vnBox.appendChild(h('small', { class: 'fp-note' }, 'قد تُحال المركبة للتثمين برسوم 57.50 ريال مستردة من التأمين'));
     if (st.source === 'najm' && st.liability) { vnBox.appendChild(h('small', { class: 'fp-note' }, LIAB_FEES[st.liability])); if (st.liability !== '100%') vnBox.appendChild(h('small', { class: 'fp-note' }, 'إذا حُولت الحالة للمرور: رسوم التقدير 172.50 ريال يعوّضك عنها الطرف الآخر')); }
     }
     form.appendChild(vnBox); vNotes();
@@ -5575,7 +5575,7 @@ function renderCustomer() {
     var ch = chosen() || { name: '', fee: '0' };
     var visit = parseFloat(ch.fee) || 0;
     var assess = st.source === 'najm' ? (ASSESS[st.liability] != null ? ASSESS[st.liability] : 0) : 172.50;
-    var val2015 = st.year === 'موديل 2015 فأقل';
+    var val2015 = st.year === ('موديل ' + ctcVehYear_(-11) + ' فأقل');
     var total = (visit + assess + (val2015 ? 57.50 : 0)).toFixed(2);
     var prow = function (lbl, amt) { return h('div', { class: 'fp-prow' }, h('span', null, lbl), h('b', null, amt + ' ريال')); };
     var whenTxt = st.service === 'premium' ? (manualDist() ? 'سيتم التواصل معك لتحديد وقت زيارة الفني' : null) : st.service === 'outside' ? 'سيتم التواصل معك لتحديد موعد زيارة الفني' : 'حسب خط سير الفني';
