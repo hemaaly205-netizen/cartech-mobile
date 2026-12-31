@@ -1525,6 +1525,17 @@ function __defFlush() {
   q.forEach(function (f, i) { setTimeout(f, 200 + i * 250); });
 }
 setTimeout(__defFlush, 7000);
+function __deltaArg() {
+  var c = __ordCache, t = (session && session.token) || '';
+  if (!c || c.t !== t || !c.orders || !window.__ORD_NOW) return {};
+  if (Date.now() - (window.__ORD_FULL_AT || 0) > 300000) return {};
+  return { since: window.__ORD_NOW };
+}
+function __mergedOrders(r) {
+  var t = (session && session.token) || '';
+  if (r && r.delta && __ordCache && __ordCache.t === t && __ordCache.orders) return __ordCache.orders;
+  return (r && r.orders) || [];
+}
 function call(action, data) {
   if (!(data && data.__now)) {
     if (__STAFFTAB && !session && action !== 'login' && action !== 'session') {
@@ -1541,6 +1552,7 @@ function call(action, data) {
   if (['rep_daily_stats', 'list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_loc_me', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
   return new Promise(function (res0) {
     var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) {
+      try { if (r.now) window.__ORD_NOW = r.now; } catch (e1) {}
       var __base = (r.delta && __ordCache && __ordCache.t === payload.token && __ordCache.orders) ? __ordCache.orders : [];
       var __map = {}; for (var __i = 0; __i < __base.length; __i++) { __map[__base[__i].order_id] = __base[__i]; }
       for (var __j = 0; __j < r.orders.length; __j++) { __map[r.orders[__j].order_id] = r.orders[__j]; }
@@ -2943,9 +2955,9 @@ function renderRep() {
   shell([logos('fp-toplogos'), bar('طلبات فني التقدير'), userbar(load, h('span', null, locBtn, ' ', alertBtn, ' ', ntf.el)), locHelp, trkLostEl, tabsEl, dailyStyle, daily, trkNote, list, msg]); load();
   startPoll(function () {
     loadDaily();
-    call('list_orders').then(function (r) {
+    call('list_orders', __deltaArg()).then(function (r) {
       if (!r.ok) { if (r.error === 'unauthorized') { session = null; return render(); } return; }
-      var fresh = r.orders.map(toOrder).filter(function (o) { return o.status !== 'new' && o.status !== 'canceled'; });
+      var fresh = __mergedOrders(r).map(toOrder).filter(function (o) { return o.status !== 'new' && o.status !== 'canceled'; });
       ntf.check(fresh);
       var visible = fresh.filter(function (o) { return o.status !== 'done' && o.status !== 'damage'; });
       var changed = visible.length !== shownOrders.length || visible.some(function (o, i) {
@@ -3843,9 +3855,9 @@ var TT = (mode === 'analysis' && ana.data && ana.data.totals) ? ana.data.totals 
   loadReps();
   load();
   startPoll(function () {
-    call('list_orders').then(function (r) {
+    call('list_orders', __deltaArg()).then(function (r) {
       if (!r.ok) { if (r.error === 'unauthorized') { session = null; return render(); } return; }
-      ntf.check(r.orders.map(toOrder));
+      ntf.check(__mergedOrders(r).map(toOrder));
     });
     call('list_users').then(function (r2) {
       if (!r2 || !r2.ok) return;
