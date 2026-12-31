@@ -1540,7 +1540,12 @@ function call(action, data) {
   if (payload.__now) delete payload.__now;
   if (['rep_daily_stats', 'list_orders', 'list_users', 'presence_ping', 'rep_locs', 'rep_loc_me', 'rep_track', 'track_get', 'ping', 'orders_ver', 'get_photo', 'get_photos', 'order_wa_link', 'chat_users', 'chat_poll', 'chat_open', 'chat_send', 'chat_typing', 'list_center', 'center_wa', 'notify_now'].indexOf(action) < 0) __ordCache = null;
   return new Promise(function (res0) {
-    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) { __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); __ordCache.visitLiveAt = Date.now(); try { window.__PH_URLS = {}; r.orders.forEach(function (o) { if (o && o.photo_urls) window.__PH_URLS[o.order_id] = o.photo_urls; }); } catch (e0) {} } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } try { if (action === 'list_orders' || action === 'login') __defFlush(); } catch (eF) {} try { if (action === 'list_orders' || action === 'login') opsVidStart(); } catch (eV) {} res0(r); };
+    var res = function (r) { if (action === 'list_orders' && r && r.ok && r.orders) {
+      var __base = (r.delta && __ordCache && __ordCache.t === payload.token && __ordCache.orders) ? __ordCache.orders : [];
+      var __map = {}; for (var __i = 0; __i < __base.length; __i++) { __map[__base[__i].order_id] = __base[__i]; }
+      for (var __j = 0; __j < r.orders.length; __j++) { __map[r.orders[__j].order_id] = r.orders[__j]; }
+      var __arr = Object.keys(__map).map(function (id) { return __map[id]; });
+      __ordCache = { t: payload.token, orders: ctcRepEtaOmitFromCache_(__arr) }; sset('ctc_oc', __ordCache); __ordCache.visitLiveAt = Date.now(); try { window.__PH_URLS = {}; r.orders.forEach(function (o) { if (o && o.photo_urls) window.__PH_URLS[o.order_id] = o.photo_urls; }); } catch (e0) {} } else if (action === 'login' && r && r.ok && r.orders && r.token) { __ordCache = { t: r.token, orders: ctcRepEtaOmitFromCache_(r.orders) }; sset('ctc_oc', __ordCache); } try { if (action === 'list_orders' || action === 'login') __defFlush(); } catch (eF) {} try { if (action === 'list_orders' || action === 'login') opsVidStart(); } catch (eV) {} res0(r); };
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(function (r) { res(r || { ok: false, error: 'empty' }); })
         .withFailureHandler(function (e) { res({ ok: false, error: 'network', detail: String((e && e.message) || e) }); })
@@ -2149,8 +2154,24 @@ function openProfile() {
   });
   document.body.appendChild(ov);
 }
-function opsVid() { var x = h('video', { class: 'fp-opsvid', src: OPS_VIDEO, muted: true, loop: true, playsinline: true, preload: 'none', 'data-testid': 'ops-vid', 'aria-label': 'فيديو تعريفي' }); x.muted = true; try { window.__OPSVID = x; } catch (e0) {} return h('div', { class: 'fp-opswrap' }, x); }
-function opsVidStart() { try { var v = window.__OPSVID; if (!v) return; if (!v.getAttribute('src')) v.setAttribute('src', OPS_VIDEO); if (v.readyState === 0) { try { v.load(); } catch (e1) {} } var pr = v.play && v.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e2) {} }
+function opsVid() { function mk(c, extra) { var x = h('video', Object.assign({ class: c, muted: true, loop: true, playsinline: true, preload: 'none' }, extra || {})); x.muted = true; return x; } return h('div', { class: 'fp-opswrap' }, mk('fp-opsbg', { 'aria-hidden': 'true', tabindex: '-1' }), mk('fp-opsvid', { 'data-testid': 'ops-vid', 'aria-label': 'فيديو تعريفي' })); }
+function opsVidStart() {
+  try {
+    var wrap = document.querySelector('.fp-opswrap');
+    if (!wrap) return;
+    var vids = wrap.querySelectorAll('video');
+    function apply() {
+      for (var i = 0; i < vids.length; i++) {
+        var v = vids[i];
+        if (!v.getAttribute('src')) v.setAttribute('src', window.__OPSVID_URL || OPS_VIDEO);
+        try { v.load(); } catch (e1) {}
+        var pr = v.play && v.play(); if (pr && pr.catch) pr.catch(function () {});
+      }
+    }
+    if (window.__OPSVID_URL) { apply(); return; }
+    fetch(OPS_VIDEO).then(function (r) { return r.blob(); }).then(function (b) { try { window.__OPSVID_URL = URL.createObjectURL(b); } catch (e3) {} apply(); }).catch(function () { apply(); });
+  } catch (e2) {}
+}
 
 // ---------- unified staff login (single link) ----------
 function renderUnifiedLogin() {
@@ -2501,9 +2522,14 @@ function loadOrders(cb, done) {
   if (!__ordCache) { var oc0 = sget('ctc_oc'); if (oc0 && oc0.t && oc0.orders) __ordCache = oc0; }
   var c = __ordCache && __ordCache.t === ((session && session.token) || '') ? __ordCache.orders : null;
   if (c) done('', (session && session.user && session.user.role === 'rep') ? c.map(toOrder) : c.map(toOrder).sort(function (a, b) { return b.date.localeCompare(a.date); }));
-  call('list_orders').then(function (r) {
+  var __since = (c && window.__ORD_NOW) ? window.__ORD_NOW : 0;
+  if (Date.now() - (window.__ORD_FULL_AT || 0) > 300000) __since = 0;
+  call('list_orders', __since ? { since: __since } : {}).then(function (r) {
     if (!r.ok) { if (r.error === 'unauthorized') { session = null; return render(); } if (c && r.error === 'network') return; return done(r.error === 'network' ? netMsg(r) : r.error, []); }
-    try { localStorage.setItem('ctc_queue_mode', (r.queue && r.queue.mode) || 'auto'); } catch (e) {} done('', (session && session.user && session.user.role === 'rep') ? r.orders.map(toOrder) : r.orders.map(toOrder).sort(function (a, b) { return b.date.localeCompare(a.date); }));
+    try { localStorage.setItem('ctc_queue_mode', (r.queue && r.queue.mode) || 'auto'); } catch (e) {}
+    try { if (r.now) window.__ORD_NOW = r.now; if (!__since) window.__ORD_FULL_AT = Date.now(); } catch (e2) {}
+    var __src = (r.delta && __ordCache && __ordCache.t === ((session && session.token) || '') && __ordCache.orders) ? __ordCache.orders : r.orders;
+    done('', (session && session.user && session.user.role === 'rep') ? __src.map(toOrder) : __src.map(toOrder).sort(function (a, b) { return b.date.localeCompare(a.date); }));
   });
 }
 
